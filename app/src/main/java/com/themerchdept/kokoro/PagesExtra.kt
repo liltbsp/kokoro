@@ -45,13 +45,18 @@ object AppsPage {
     private const val COLS = 4
     private const val PER = 12
 
+    fun startSort() {
+        val apps = AppsRepo.ordered()
+        Sorter.start("apps", "apps", apps.map { it.id }, COLS, AppState.cursor("apps").coerceIn(0, (apps.size - 1).coerceAtLeast(0)))
+    }
+
     fun onAct(a: Act): Boolean {
-        val apps = AppsRepo.apps
+        val apps = AppsRepo.ordered()
         if (AppState.move("apps", apps.size, COLS, a, PER)) return true
         val app = apps.getOrNull(AppState.cursor("apps")) ?: return false
         return when (a) {
             Act.A -> { AppState.launchApp(app); true }
-            Act.X -> { AppsRepo.openInfo(App.instance, app); true }
+            Act.X -> { AppMenu.open(app); true }
             else -> false
         }
     }
@@ -59,7 +64,7 @@ object AppsPage {
     @Composable
     fun Grid() {
         val pal = LocalPal.current
-        val apps = AppsRepo.apps
+        val apps = AppsRepo.ordered()
         if (apps.isEmpty()) { Notice(G.GRID, "LOADING APPS", "Reading installed apps..."); return }
         val idx = AppState.cursor("apps").coerceIn(0, apps.lastIndex)
         val page = idx / PER
@@ -71,7 +76,7 @@ object AppsPage {
                         Box(Modifier.weight(1f).fillMaxHeight()) {
                             apps.getOrNull(i)?.let { app ->
                                 val sel = i == idx
-                                Box(Modifier.fillMaxSize().tap(i) {
+                                Box(Modifier.fillMaxSize().sortable(i, Sorter.isHeld("apps", i), start = { AppState.setCursor("apps", i); startSort() }) {
                                     if (AppState.cursor("apps") == i) AppState.launchApp(app) else { AppState.setCursor("apps", i); Sfx.play(Sfx.S.NAV) }
                                 }) {
                                     Panel(
@@ -79,7 +84,7 @@ object AppsPage {
                                         fill = if (sel) pal.acc else pal.surf, cut = 12f, stroke = if (sel) 2.4f else 1.8f, shadow = if (sel) 7f else 3f,
                                     ) {
                                         Column(Modifier.fillMaxSize().padding(8.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                            app.icon?.let { Image(it, null, Modifier.size(46.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(40.u))
+                                            AppsRepo.icon(app)?.let { Image(it, null, Modifier.size(46.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(40.u))
                                             Spacer(Modifier.height(6.u))
                                             Tx(app.label.uppercase(), 9f, pal.on(if (sel) pal.acc else pal.surf), maxLines = 1, align = TextAlign.Center)
                                         }
@@ -103,11 +108,11 @@ object AppsPage {
     @Composable
     fun Show() {
         val pal = LocalPal.current
-        val app = AppsRepo.apps.getOrNull(AppState.cursor("apps")) ?: run { ShowcaseIdle(); return }
+        val app = AppsRepo.ordered().getOrNull(AppState.cursor("apps")) ?: run { ShowcaseIdle(); return }
         Box(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 Panel(Modifier.size(300.u), fill = pal.surf, cut = 26f, stroke = 3f, shadow = 10f, contentAlignment = Alignment.Center) {
-                    app.icon?.let { Image(it, null, Modifier.size(190.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(160.u))
+                    AppsRepo.icon(app)?.let { Image(it, null, Modifier.size(190.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(160.u))
                 }
                 Spacer(Modifier.width(36.u))
                 Column(Modifier.weight(1f)) {
@@ -119,7 +124,7 @@ object AppsPage {
                     Spacer(Modifier.height(28.u))
                     Row(horizontalArrangement = Arrangement.spacedBy(18.u)) {
                         Hint("A", "OPEN")
-                        Hint("X", "APP INFO")
+                        Hint("X", "OPTIONS")
                     }
                 }
             }
@@ -379,7 +384,16 @@ object ConfigPage {
                 change = { d -> Store.update { it.copy(loader = ((it.loader + 1 + d).mod(Loaders.names.size + 1)) - 1) } }),
             Opt("AMBIENT MOTION", "Little shooting stars, sparkles and orbits drifting around the edges.",
                 { if (Store.settings.ambient) "ON" else "OFF" }, change = { Store.update { it.copy(ambient = !it.ambient) } }),
-            Opt("SCRAPE MISSING ART", "Download box art, screenshots and title screens from the libretro thumbnail database for every game without a cover. Press again to stop.",
+            Opt("IIDB API KEY", "iiDB (the iiSU database) is KOKORO's main art source. Get your free key at accounts.iisu.network, copy it on the Thor, then press A here to paste it. You can also put it in Kokoro/iidb_key.txt. Left/right tests the key.",
+                { if (Store.iidbKey.isEmpty()) "NOT SET" else "SET · " + Store.iidbKey.takeLast(4) },
+                change = { if (Store.iidbKey.isEmpty()) AppState.error("NO KEY YET") else Scraper.testKey() },
+                press = {
+                    val cm = App.instance.getSystemService(android.content.ClipboardManager::class.java)
+                    val txt = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(App.instance)?.toString()?.trim()
+                    if (txt.isNullOrEmpty() || txt.length < 16 || txt.contains(' ')) AppState.error("COPY YOUR IIDB KEY FIRST")
+                    else { Store.setIidbKey(txt); Sfx.play(Sfx.S.FAVE); AppState.toast("IIDB KEY SAVED"); Scraper.testKey() }
+                }),
+            Opt("SCRAPE MISSING ART", "Download art for every game without a cover: iiDB first (if your key is set), then the libretro thumbnail database. Press again to stop.",
                 { if (Scraper.running) "${Scraper.done}/${Scraper.total}" else "" }, press = { Scraper.scrapeMissing() }),
             Opt("UI SOUNDS", "Bleeps and bloops on every move.",
                 { if (Store.settings.sounds) "ON" else "OFF" }, change = { Store.update { it.copy(sounds = !it.sounds) } }),
@@ -402,7 +416,7 @@ object ConfigPage {
             Opt("SET AS HOME SCREEN", "Make Kokoro what the home button opens.", { "" },
                 press = { AppState.activityRef?.get()?.openHomeSettings() }),
             Opt("ABOUT", "Kokoro · a Flat Y2K launcher built for the AYN Thor and other dual-screen handhelds.",
-                { "V0.2 · ${Library.index.games.size} GAMES" }),
+                { "V0.3 · ${Library.index.games.size} GAMES" }),
         )
     }
 

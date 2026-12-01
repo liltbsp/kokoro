@@ -9,7 +9,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -139,5 +142,63 @@ fun BoxScope.Ambient(grid: Boolean) {
                 drawCircle(pal.ink, 2.6f * u, Offset(w / 2 + (i - 1) * 8f * u, y), style = Stroke(sw))
             }
         }
+    }
+}
+
+/**
+ * Big, quiet shapes for the open space on the right of the showcase screen:
+ * a giant slow-turning ring set, the current page's glyph or system code blown up at low opacity.
+ */
+@Composable
+fun BoxScope.Backdrop() {
+    val pal = LocalPal.current
+    val tr = rememberInfiniteTransition(label = "backdrop")
+    val spin by tr.animateFloat(0f, 360f, infiniteRepeatable(tween(90000, easing = LinearEasing)), label = "bdSpin")
+    val sway by tr.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "bdSway")
+    val unit = with(LocalDensity.current) { 1.u.toPx() }
+
+    var glyph: G? = null
+    var code: String? = null
+    when (val p = AppState.page) {
+        Page.Home -> HomePage.tiles().getOrNull(AppState.cursor("home"))?.let { t -> glyph = t.glyph; code = t.code }
+        is Page.Games -> { code = Systems.byId(p.col.removePrefix("sys:"))?.code; if (code == null) glyph = G.STAR }
+        Page.Apps -> glyph = G.GRID
+        Page.Search -> glyph = G.SEARCH
+        Page.Config -> glyph = G.GEAR
+        Page.Emus -> glyph = G.CART
+        Page.Stats -> glyph = G.TROPHY
+        Page.Tunes -> glyph = G.NOTE
+    }
+
+    Canvas(Modifier.matchParentSize()) {
+        val u = unit
+        val c = Offset(size.width + 40f * u, size.height * 0.62f)
+        rotate(spin, c) {
+            for (k in 0 until 4) {
+                val r = (230f + k * 70f) * u
+                val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(28f * u * (k + 1), 18f * u), 0f)
+                drawCircle(pal.ink.copy(alpha = 0.07f - k * 0.012f), r, c, style = Stroke((10f - k * 2f) * u, pathEffect = dash))
+            }
+        }
+        // a soft halo disc behind the giant glyph
+        drawCircle(pal.surf.copy(alpha = 0.10f), 210f * u, Offset(size.width - 150f * u, size.height * 0.56f))
+    }
+    val g = glyph
+    val cd = code
+    val tilt = sin(sway) * 4f
+    if (g != null) {
+        Glyph(
+            g, pal.surf,
+            Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
+                .padding(end = 10.u, top = 60.u)
+                .size(400.u)
+                .graphicsLayer { alpha = 0.10f; rotationZ = tilt },
+            shadow = false,
+        )
+    } else if (cd != null) {
+        Tx(
+            cd, if (cd.length > 3) 190f else 250f, pal.ink.copy(alpha = 0.07f), head = true,
+            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(end = 10.u).graphicsLayer { rotationZ = -6f + tilt * 0.5f },
+        )
     }
 }

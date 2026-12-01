@@ -94,6 +94,14 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
 
 ---
 
+## What's new in 0.3
+
+- **App options** (X on any app): open, add to or remove from home, change icon from a file, reset icon, app info. Pinned apps show up as tiles on the home grid.
+- **Sort mode**: long-press any home tile, app or game (or press **L2**) to pick it up. Move it with the d-pad or by dragging, or tap the spot to drop it. A finishes. Each list keeps its own order.
+- **iiDB is the main art source**: get a free key at accounts.iisu.network, copy it on the Thor, then **Settings → iiDB API key → A** to paste it (or put it in `Kokoro/iidb_key.txt`). The scraper tries iiSU box art and box art, screenshots and logos first, then falls back to libretro thumbnails.
+- **Showcase backdrop**: giant slow-turning rings and the current page's glyph or system code, blown up at low opacity in the empty space on the right.
+- **6 new loading screens**: Koi Pond, Mech, Ninja, Night Bloom, Player 2 and Last Stand. That makes 15 in rotation.
+
 ## What's new in 0.2
 
 - **9 loading screens**, a random one for every launch: Stripes, Arrow Rush, Pipe Dream, Orbit, Fatal Error, Incoming Call, Heartbeat, Boarding Pass and Sticker Slap. To always use one, go to **Settings → Loading screen**.

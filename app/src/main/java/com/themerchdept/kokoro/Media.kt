@@ -23,7 +23,9 @@ import java.io.File
 // ======================================================================
 // Installed Android apps
 // ======================================================================
-data class AppEntry(val label: String, val pkg: String, val activity: String, val icon: ImageBitmap?)
+data class AppEntry(val label: String, val pkg: String, val activity: String, val icon: ImageBitmap?) {
+    val id: String get() = "$pkg/$activity"
+}
 
 object AppsRepo {
     var apps by mutableStateOf<List<AppEntry>>(emptyList())
@@ -45,6 +47,19 @@ object AppsRepo {
         }
         apps = list
     }
+
+    private val iconCache = HashMap<String, ImageBitmap?>()
+
+    /** The app's icon, or the custom one picked from a file. */
+    fun icon(app: AppEntry): ImageBitmap? {
+        val path = Store.appIcons[app.id] ?: return app.icon
+        return iconCache.getOrPut(path) { runCatching { android.graphics.BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull() } ?: app.icon
+    }
+
+    /** Apps in the user's custom order. */
+    fun ordered(): List<AppEntry> = Store.ordered("apps", apps) { it.id }
+
+    fun byId(id: String): AppEntry? = apps.firstOrNull { it.id == id }
 
     fun launch(ctx: Context, app: AppEntry, displayId: Int?): String? = try {
         val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)

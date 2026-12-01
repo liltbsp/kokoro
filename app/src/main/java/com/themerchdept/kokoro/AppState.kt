@@ -50,6 +50,8 @@ object AppState {
     var quickIdx by mutableIntStateOf(0)
     var menuGame by mutableStateOf<Game?>(null)
     var menuIdx by mutableIntStateOf(0)
+    var appMenu by mutableStateOf<AppEntry?>(null)
+    var appMenuIdx by mutableIntStateOf(0)
     var launching by mutableStateOf<String?>(null)
     /** Which loading screen is showing, the game's system code, and a counter that restarts animations. */
     var loaderKind by mutableIntStateOf(0)
@@ -193,6 +195,10 @@ object AppState {
         }
     }
 
+    fun pickIcon(app: AppEntry) {
+        activityRef?.get()?.pickIcon(app) ?: error("OPEN KOKORO FIRST")
+    }
+
     fun pickArt(g: Game, kind: Art.Kind) {
         activityRef?.get()?.pickArt(g, kind) ?: error("OPEN KOKORO FIRST")
     }
@@ -211,8 +217,19 @@ object AppState {
             }
             return
         }
+        if (Sorter.active) { Sorter.onAct(a); return }
         if (menuGame != null) { GameMenu.onAct(a); return }
+        if (appMenu != null) { AppMenu.onAct(a); return }
         if (quick) { QuickMenu.onAct(a); return }
+        if (a == Act.L2) {
+            when (val p = page) {
+                Page.Home -> HomePage.startSort()
+                Page.Apps -> AppsPage.startSort()
+                is Page.Games -> GamesPage.startSort(p)
+                else -> error("NOTHING TO SORT HERE")
+            }
+            return
+        }
         if (a == Act.START) {
             quick = true
             quickIdx = 0

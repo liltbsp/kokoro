@@ -72,6 +72,18 @@ object Store {
         private set
     private var flags: Set<String> = emptySet()
 
+    /** Apps pinned to the home grid ("pkg/activity"). */
+    var pinned by mutableStateOf<List<String>>(emptyList())
+        private set
+    /** Custom app icons: "pkg/activity" -> png path in app storage. */
+    var appIcons by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    /** Custom ordering per list (home, apps, games:<col>). */
+    var orders by mutableStateOf<Map<String, List<String>>>(emptyMap())
+        private set
+    var iidbKey by mutableStateOf("")
+        private set
+
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences("kokoro", Context.MODE_PRIVATE)
         settings = runCatching { Settings.fromJson(JSONObject(prefs.getString("settings", "{}")!!)) }.getOrDefault(Settings())
@@ -91,6 +103,20 @@ object Store {
             buildMap { o.keys().forEach { put(it, o.getLong(it)) } }
         }.getOrDefault(emptyMap())
         flags = prefs.getStringSet("flags", emptySet())?.toSet() ?: emptySet()
+        pinned = runCatching { JSONArray(prefs.getString("pinned", "[]")).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
+        appIcons = runCatching {
+            val o = JSONObject(prefs.getString("appIcons", "{}")!!)
+            buildMap { o.keys().forEach { put(it, o.getString(it)) } }
+        }.getOrDefault(emptyMap())
+        orders = runCatching {
+            val o = JSONObject(prefs.getString("orders", "{}")!!)
+            buildMap { o.keys().forEach { k -> val a = o.getJSONArray(k); put(k, (0 until a.length()).map { a.getString(it) }) } }
+        }.getOrDefault(emptyMap())
+        iidbKey = prefs.getString("iidbKey", "") ?: ""
+        if (iidbKey.isEmpty()) {
+            runCatching { File(Environment.getExternalStorageDirectory(), "Kokoro/iidb_key.txt").readText().trim() }
+                .getOrNull()?.takeIf { it.isNotEmpty() }?.let { setIidbKey(it) }
+        }
         unlock("boot")
     }
 
@@ -112,6 +138,41 @@ object Store {
         val out = LinkedHashSet<String>()
         roots.forEach { r -> names.forEach { n -> File(r, n).takeIf { it.isDirectory }?.let { out.add(it.absolutePath) } } }
         return out.toList()
+    }
+
+    // ---------------- apps, icons, ordering, keys ----------------
+    fun isPinned(id: String) = id in pinned
+
+    fun togglePin(id: String): Boolean {
+        pinned = if (id in pinned) pinned - id else pinned + id
+        prefs.edit().putString("pinned", JSONArray(pinned).toString()).apply()
+        return id in pinned
+    }
+
+    fun setAppIcon(id: String, path: String?) {
+        appIcons = if (path == null) appIcons - id else appIcons + (id to path)
+        val o = JSONObject()
+        appIcons.forEach { (k, v) -> o.put(k, v) }
+        prefs.edit().putString("appIcons", o.toString()).apply()
+    }
+
+    fun setOrder(key: String, ids: List<String>) {
+        orders = orders + (key to ids)
+        val o = JSONObject()
+        orders.forEach { (k, v) -> o.put(k, JSONArray(v)) }
+        prefs.edit().putString("orders", o.toString()).apply()
+    }
+
+    /** Applies a saved custom order: known ids first in saved order, new items after in default order. */
+    fun <T> ordered(key: String, items: List<T>, id: (T) -> String): List<T> {
+        val order = orders[key] ?: return items
+        val pos = order.withIndex().associate { it.value to it.index }
+        return items.withIndex().sortedWith(compareBy({ pos[id(it.value)] ?: Int.MAX_VALUE }, { it.index })).map { it.value }
+    }
+
+    fun setIidbKey(k: String) {
+        iidbKey = k.trim()
+        prefs.edit().putString("iidbKey", iidbKey).apply()
     }
 
     // ---------------- favorites ----------------

@@ -61,12 +61,23 @@ fun hideBars(window: Window) {
 class MainActivity : ComponentActivity() {
     private var presentation: CompanionPresentation? = null
     private var pendingArt: Pair<Game, Art.Kind>? = null
+    private var pendingIcon: AppEntry? = null
 
-    /** Android's file picker for "cover / screenshot from file". */
+    /** Android's file picker for "cover / screenshot from file" and custom app icons. */
     private val artPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = pendingArt
+        val app = pendingIcon
         pendingArt = null
-        if (uri == null || target == null) return@registerForActivityResult
+        pendingIcon = null
+        if (uri == null) return@registerForActivityResult
+        if (app != null) {
+            lifecycleScope.launch {
+                val err = IconImport.fromUri(this@MainActivity, uri, app)
+                if (err == null) { Sfx.play(Sfx.S.FAVE); AppState.toast("ICON UPDATED") } else AppState.error(err)
+            }
+            return@registerForActivityResult
+        }
+        if (target == null) return@registerForActivityResult
         lifecycleScope.launch {
             val err = ArtImport.fromUri(this@MainActivity, uri, target.first, target.second)
             if (err == null) {
@@ -77,7 +88,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    fun pickIcon(app: AppEntry) {
+        pendingIcon = app
+        pendingArt = null
+        try {
+            artPicker.launch(arrayOf("image/*"))
+        } catch (e: Exception) {
+            pendingIcon = null
+            AppState.error("NO FILE PICKER AVAILABLE")
+        }
+    }
+
     fun pickArt(game: Game, kind: Art.Kind) {
+        pendingIcon = null
         pendingArt = game to kind
         try {
             artPicker.launch(arrayOf("image/*"))

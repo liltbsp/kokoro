@@ -63,6 +63,7 @@ object Loaders {
     val names = listOf(
         "STRIPES", "ARROW RUSH", "PIPE DREAM", "ORBIT", "FATAL ERROR",
         "INCOMING CALL", "HEARTBEAT", "BOARDING PASS", "STICKER SLAP",
+        "KOI POND", "MECH", "NINJA", "NIGHT BLOOM", "PLAYER 2", "LAST STAND",
     )
 
     @Composable
@@ -77,6 +78,12 @@ object Loaders {
                 6 -> Heartbeat(big)
                 7 -> BoardingPass(big)
                 8 -> StickerSlap(big)
+                9 -> KoiPond(big)
+                10 -> Mech(big)
+                11 -> Ninja(big)
+                12 -> NightBloom(big)
+                13 -> Player2(big)
+                14 -> LastStand(big)
                 else -> LaunchOverlay(big)
             }
         }
@@ -86,14 +93,14 @@ object Loaders {
 // ======================================================================
 // helpers
 // ======================================================================
-private fun win(p: Float, a: Float, b: Float) = ((p - a) / (b - a)).coerceIn(0f, 1f)
-private fun easeOut(t: Float): Float { val x = 1f - t; return 1f - x * x * x }
-private fun easeBack(t: Float): Float { val c1 = 1.70158f; val c3 = c1 + 1f; val x = t - 1f; return 1f + c3 * x * x * x + c1 * x * x }
-private fun lerpF(a: Float, b: Float, t: Float) = a + (b - a) * t
+internal fun win(p: Float, a: Float, b: Float) = ((p - a) / (b - a)).coerceIn(0f, 1f)
+internal fun easeOut(t: Float): Float { val x = 1f - t; return 1f - x * x * x }
+internal fun easeBack(t: Float): Float { val c1 = 1.70158f; val c3 = c1 + 1f; val x = t - 1f; return 1f + c3 * x * x * x + c1 * x * x }
+internal fun lerpF(a: Float, b: Float, t: Float) = a + (b - a) * t
 
 /** 0→1 across the launch, restarted for every launch. */
 @Composable
-private fun launchProgress(): Float {
+internal fun launchProgress(): Float {
     val a = remember(AppState.launchSerial) { Animatable(0f) }
     LaunchedEffect(AppState.launchSerial) {
         a.animateTo(1f, tween(Loaders.DURATION_MS.toInt(), easing = LinearEasing))
@@ -102,16 +109,16 @@ private fun launchProgress(): Float {
 }
 
 @Composable
-private fun loopT(ms: Int, label: String): Float {
+internal fun loopT(ms: Int, label: String): Float {
     val tr = rememberInfiniteTransition(label = label)
     val v by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(ms, easing = LinearEasing)), label = label)
     return v
 }
 
 @Composable
-private fun unitPx(): Float = with(LocalDensity.current) { 1.u.toPx() }
+internal fun unitPx(): Float = with(LocalDensity.current) { 1.u.toPx() }
 
-private fun title(): String = (AppState.launching ?: "").uppercase()
+internal fun title(): String = (AppState.launching ?: "").uppercase()
 
 private fun DrawScope.arrow(headX: Float, y: Float, length: Float, thick: Float, dir: Float, color: Color) {
     val headLen = thick * 1.2f

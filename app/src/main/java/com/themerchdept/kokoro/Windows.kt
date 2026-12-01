@@ -75,6 +75,7 @@ fun GridWindow() {
             }
             if (AppState.quick) QuickMenu.View()
             AppState.menuGame?.let { GameMenu.View(it) }
+            AppState.appMenu?.let { AppMenu.View(it) }
             AppState.pendingBadge?.let { BadgePopup(it) }
             Toast()
         } else BootGrid()
@@ -89,6 +90,7 @@ fun GridWindow() {
 fun ShowWindow() {
     Field {
         FrameLine(inset = 10f, cut = 22f, alpha = 0.5f)
+        if (AppState.booted) Backdrop()
         Ambient(grid = false)
         if (AppState.booted) {
             Box(Modifier.fillMaxSize().padding(horizontal = 30.u, vertical = 24.u)) { PageShow() }
@@ -137,9 +139,9 @@ private fun titleFor(p: Page): String = when (p) {
 }
 
 private fun hintsFor(p: Page): List<Pair<String, String>> = when (p) {
-    Page.Home -> listOf("A" to "OPEN", "X" to "SEARCH", "Y" to "APPS", "+" to "MENU")
-    is Page.Games -> listOf("A" to "PLAY", "Y" to "FAVE", "X" to "OPTIONS", "B" to "BACK")
-    Page.Apps -> listOf("A" to "OPEN", "X" to "APP INFO", "B" to "BACK")
+    Page.Home -> listOf("A" to "OPEN", "X" to "SEARCH", "Y" to "APPS", "L2" to "SORT")
+    is Page.Games -> listOf("A" to "PLAY", "Y" to "FAVE", "X" to "OPTIONS", "L2" to "SORT")
+    Page.Apps -> listOf("A" to "OPEN", "X" to "OPTIONS", "L2" to "SORT", "B" to "BACK")
     Page.Search -> listOf("A" to "TYPE", "X" to "DELETE", "Y" to "SPACE", "B" to "BACK")
     Page.Config -> listOf("<>" to "CHANGE", "A" to "SELECT", "B" to "BACK")
     Page.Emus -> listOf("<>" to "EMULATOR", "B" to "BACK")
@@ -268,7 +270,7 @@ fun BoxScope.BootShow() {
         Row(horizontalArrangement = Arrangement.spacedBy(10.u)) {
             Chip("DUAL SCREEN", pal.surf, 12f)
             Chip(pal.theme, pal.soft, 12f)
-            Chip("V0.2", pal.ink, 12f)
+            Chip("V0.3", pal.ink, 12f)
         }
         Spacer(Modifier.height(22.u))
         SegMeter(16, (t * 17).toInt().coerceAtMost(16), segW = 14f, segH = 20f, gap = 5f, rising = false)

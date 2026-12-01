@@ -19,6 +19,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
 import java.net.URLEncoder
+import org.json.JSONArray
+import org.json.JSONObject
 
 // ======================================================================
 // Artwork from files (Android's picker → <system>/media/covers|screenshots)
@@ -47,6 +49,27 @@ object ArtImport {
             dir.mkdirs()
             dir.listFiles()?.filter { it.nameWithoutExtension.equals(game.base, true) }?.forEach { it.delete() }
             FileOutputStream(File(dir, game.base + ".png")).use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            null
+        } catch (e: Exception) {
+            "SAVE FAILED: ${e.javaClass.simpleName.uppercase()}"
+        }
+    }
+}
+
+/** Custom app icon from a picked image: centre-cropped square PNG in app storage. */
+object IconImport {
+    suspend fun fromUri(ctx: Context, uri: Uri, app: AppEntry): String? = withContext(Dispatchers.IO) {
+        try {
+            val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                ?: return@withContext "COULDN'T READ THAT IMAGE"
+            val side = minOf(bmp.width, bmp.height)
+            val sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+            val out = Bitmap.createScaledBitmap(sq, 256, 256, true)
+            val dir = File(ctx.filesDir, "appicons").apply { mkdirs() }
+            dir.listFiles()?.filter { it.name.startsWith(app.pkg + "_") }?.forEach { it.delete() }
+            val f = File(dir, "${app.pkg}_${System.currentTimeMillis()}.png")
+            FileOutputStream(f).use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            withContext(Dispatchers.Main) { Store.setAppIcon(app.id, f.absolutePath) }
             null
         } catch (e: Exception) {
             "SAVE FAILED: ${e.javaClass.simpleName.uppercase()}"
@@ -106,19 +129,98 @@ object Scraper {
         BOX("Named_Boxarts", Art.Kind.COVER, "media/covers"),
         SNAP("Named_Snaps", Art.Kind.SHOT, "media/screenshots"),
         TITLE("Named_Titles", null, "media/titlescreens"),
+        LOGO("", Art.Kind.LOGO, "media/marquees"),
+    }
+
+    // ---------------- iiDB (iiSU database) — main source when an API key is set ----------------
+    private const val IIDB = "https://iidb-api.iisu.network/api/v1"
+    private val IIDB_SLOTS = listOf("iisu_boxart", "boxart", "screenshot", "hero", "logo")
+
+    private fun regionOf(base: String): String? {
+        val tags = Regex("""\(([^)]*)\)""").findAll(base).map { it.groupValues[1] }.toList()
+        return when {
+            tags.any { it.contains("USA") } -> "USA"
+            tags.any { it.contains("Europe") } -> "Europe"
+            tags.any { it.contains("Japan") } -> "Japan"
+            else -> null
+        }
+    }
+
+    private fun iidbCall(path: String, body: JSONObject?): JSONObject? {
+        val key = Store.iidbKey
+        if (key.isEmpty()) return null
+        var c: HttpURLConnection? = null
+        return try {
+            c = (URL(IIDB + path).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 20000
+                setRequestProperty("X-API-Key", key)
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "KOKORO/0.3 (Android frontend)")
+                if (body != null) {
+                    requestMethod = "POST"
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    outputStream.use { it.write(body.toString().toByteArray()) }
+                }
+            }
+            if (c.responseCode !in 200..299) null else JSONObject(c.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8))
+        } catch (_: Exception) {
+            null
+        } finally {
+            c?.disconnect()
+        }
+    }
+
+    /** Image URLs from iiDB for [g], keyed by type. Empty when there's no key or no match. */
+    private fun iidbUrls(g: Game): Map<T, String> {
+        if (Store.iidbKey.isEmpty()) return emptyMap()
+        val region = regionOf(g.base) ?: "USA"
+        val body = JSONObject()
+            .put("title", g.title)
+            .put("artwork", "recommended")
+            .put("slots", JSONArray(IIDB_SLOTS))
+            .put("candidates_per_slot", 1)
+            .put("preferred_region", region)
+        val res = iidbCall("/resolve", body) ?: return emptyMap()
+        var art = res.optJSONObject("artwork")
+        when (res.optJSONObject("match")?.optString("status")) {
+            "matched" -> {}
+            "needs_choice" -> {
+                val id = res.optJSONArray("candidates")?.optJSONObject(0)?.optInt("id") ?: return emptyMap()
+                val q = "?slots=" + IIDB_SLOTS.joinToString(",") + "&candidates_per_slot=1&preferred_region=" + region
+                art = iidbCall("/assets/parents/$id$q", null)?.optJSONObject("artwork")
+            }
+            else -> return emptyMap()
+        }
+        val a = art ?: return emptyMap()
+        fun first(slot: String): String? = a.optJSONArray(slot)?.optJSONObject(0)?.optString("url")?.takeIf { it.startsWith("http") }
+        val out = HashMap<T, String>()
+        (first("iisu_boxart") ?: first("boxart"))?.let { out[T.BOX] = it }
+        (first("screenshot") ?: first("hero"))?.let { out[T.SNAP] = it }
+        first("logo")?.let { out[T.LOGO] = it }
+        return out
+    }
+
+    /** Checks the key against iiDB. */
+    fun testKey() {
+        AppState.scope.launch {
+            val ok = withContext(Dispatchers.IO) { iidbCall("/me/access", null) != null }
+            if (ok) AppState.toast("IIDB KEY WORKS") else AppState.error("IIDB KEY REJECTED OR OFFLINE")
+        }
     }
 
     /** "<system>/<type>" → normalised title → file names on the server. */
     private val listings = HashMap<String, Map<String, List<String>>>()
 
-    fun supported(g: Game) = lr.containsKey(g.system)
+    fun supported(g: Game) = Store.iidbKey.isNotEmpty() || lr.containsKey(g.system)
 
     fun hasCover(g: Game) = Art.find(g, Art.Kind.COVER) != null
 
     // ---------------- public entry points ----------------
     fun scrapeOne(g: Game) {
         if (running) { AppState.toast("SCRAPER IS BUSY"); return }
-        if (!supported(g)) { AppState.error("NO ONLINE ART SOURCE FOR ${Systems.byId(g.system)?.code ?: "THIS SYSTEM"}"); return }
+        if (!supported(g)) { AppState.error("NO ART SOURCE FOR ${Systems.byId(g.system)?.code ?: "THIS SYSTEM"} · ADD AN IIDB KEY"); return }
         running = true; done = 0; total = 1; found = 0
         job = AppState.scope.launch {
             val got = withContext(Dispatchers.IO) { fetchAll(g) }
@@ -161,7 +263,16 @@ object Scraper {
     /** Downloads box art, snap and title screen for [g]. Returns how many images were saved. */
     private fun fetchAll(g: Game): Int {
         var n = 0
-        for (t in T.values()) {
+        // 1) iiDB first
+        for ((t, url) in iidbUrls(g)) {
+            val dest = File(File(g.sysDir, t.dir), g.base + ".png")
+            if (dest.exists()) continue
+            val bytes = get(url) ?: continue
+            dest.parentFile?.mkdirs()
+            runCatching { dest.writeBytes(bytes); n++ }
+        }
+        // 2) libretro thumbnails fill the gaps
+        for (t in listOf(T.BOX, T.SNAP, T.TITLE)) {
             val dest = File(File(g.sysDir, t.dir), g.base + ".png")
             if (dest.exists()) continue
             val bytes = fetchType(g, t) ?: continue

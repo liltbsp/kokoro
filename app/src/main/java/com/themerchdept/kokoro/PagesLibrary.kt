@@ -47,6 +47,7 @@ data class Tile(
     val glyph: G?,
     val count: Int?,
     val sub: String,
+    val app: AppEntry? = null,
     val open: () -> Unit,
 )
 
@@ -123,12 +124,22 @@ object HomePage {
         lib.systems.forEach { s ->
             out += Tile("sys:${s.id}", s.code, s.name, s.code, null, lib.bySystem[s.id]?.size ?: 0, "${s.maker} · ${s.year}") { AppState.push(Page.Games("sys:${s.id}")) }
         }
+        Store.pinned.forEach { id ->
+            AppsRepo.byId(id)?.let { app ->
+                out += Tile("app:$id", app.label.uppercase().take(8), app.label.uppercase(), null, null, null, "ANDROID APP", app) { AppState.launchApp(app) }
+            }
+        }
         out += Tile("apps", "APPS", "ANDROID APPS", null, G.GRID, AppsRepo.apps.size, "EVERYTHING ELSE ON THE THOR") { AppState.push(Page.Apps) }
         out += Tile("music", "MUSIC", "MUSIC", null, G.NOTE, Music.tracks.size, "LAUNCHER JUKEBOX") { AppState.push(Page.Tunes) }
         out += Tile("stats", "STATS", "STATS & BADGES", null, G.TROPHY, Store.unlocked.size, "PLAY TIME AND ACHIEVEMENTS") { AppState.push(Page.Stats) }
         out += Tile("search", "FIND", "SEARCH", null, G.SEARCH, null, "TYPE TO FIND ANY GAME OR APP") { AppState.push(Page.Search) }
         out += Tile("config", "SETUP", "SETTINGS", null, G.GEAR, null, "THEMES, SCREENS, EMULATORS") { AppState.push(Page.Config) }
-        return out
+        return Store.ordered("home", out) { it.key }
+    }
+
+    fun startSort() {
+        val t = tiles()
+        Sorter.start("home", "home", t.map { it.key }, COLS, AppState.cursor("home").coerceIn(0, t.lastIndex))
     }
 
     fun onAct(a: Act): Boolean {
@@ -140,7 +151,11 @@ object HomePage {
         if (AppState.move("home", t.size, COLS, a, PER)) return true
         return when (a) {
             Act.A -> { t.getOrNull(AppState.cursor("home").coerceIn(0, t.lastIndex))?.open?.invoke(); true }
-            Act.X -> { AppState.push(Page.Search); true }
+            Act.X -> {
+                val app = t.getOrNull(AppState.cursor("home"))?.app
+                if (app != null) AppMenu.open(app) else AppState.push(Page.Search)
+                true
+            }
             Act.Y -> { AppState.push(Page.Apps); true }
             Act.B -> true
             else -> false
@@ -192,7 +207,8 @@ object HomePage {
     private fun HomeTile(t: Tile, i: Int, sel: Boolean, fill: Color) {
         val pal = LocalPal.current
         val fg = pal.on(fill)
-        Box(Modifier.fillMaxSize().tap(i) {
+        val held = Sorter.isHeld("home", i)
+        Box(Modifier.fillMaxSize().sortable(i, held, start = { AppState.setCursor("home", i); startSort() }) {
             if (AppState.cursor("home") == i) t.open() else { AppState.setCursor("home", i); Sfx.play(Sfx.S.NAV) }
         }) {
             Panel(
@@ -204,7 +220,9 @@ object HomePage {
                     Tx("$n", 9f, fg, modifier = Modifier.align(Alignment.TopEnd).padding(8.u))
                 }
                 Box(Modifier.align(Alignment.Center).padding(top = 4.u, bottom = 12.u)) {
-                    if (t.glyph != null) {
+                    if (t.app != null) {
+                        AppsRepo.icon(t.app)?.let { Image(it, null, Modifier.size(52.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(46.u))
+                    } else if (t.glyph != null) {
                         val gf = if (fill == pal.acc || fill == pal.ink) pal.soft else if (fill == pal.soft) pal.surf else pal.acc
                         Glyph(t.glyph, gf, Modifier.size(50.u))
                     } else {
@@ -214,6 +232,7 @@ object HomePage {
                 Tx(t.label, 12f, fg, head = true, modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.u, bottom = 6.u))
             }
             if (sel) Box(Modifier.matchParentSize().offset((-3).u, (-3).u)) { CursorFrame() }
+            if (held) Chip("MOVE", pal.ink, 9f, modifier = Modifier.align(Alignment.TopCenter).offset(0.u, (-10).u))
         }
     }
 
@@ -238,7 +257,9 @@ object HomePage {
                     Panel(Modifier.fillMaxSize(), fill = fill, cut = 26f, stroke = 3f, shadow = 10f) {
                         Tx("%02d".format(idx + 1), 18f, pal.on(fill), head = true, modifier = Modifier.align(Alignment.TopStart).padding(16.u))
                         Box(Modifier.align(Alignment.Center)) {
-                            if (t.glyph != null) {
+                            if (t.app != null) {
+                                AppsRepo.icon(t.app)?.let { Image(it, null, Modifier.size(180.u)) }
+                            } else if (t.glyph != null) {
                                 val gf = if (fill == pal.acc || fill == pal.ink) pal.soft else if (fill == pal.soft) pal.surf else pal.acc
                                 Glyph(t.glyph, gf, Modifier.size(190.u))
                             } else Tx(t.code ?: "", if ((t.code ?: "").length > 3) 74f else 96f, pal.on(fill), head = true)
@@ -361,7 +382,18 @@ fun Notice(glyph: G, title: String, body: String, hint: Pair<String, String>? = 
 object GamesPage {
     private const val PER = 9
 
-    private fun games(p: Page.Games): List<Game> = Library.collection(p.col)
+    private fun sortable(p: Page.Games) = p.col == "fav" || p.col.startsWith("sys:")
+
+    private fun games(p: Page.Games): List<Game> {
+        val base = Library.collection(p.col)
+        return if (sortable(p)) Store.ordered(p.key, base) { it.id } else base
+    }
+
+    fun startSort(p: Page.Games) {
+        if (!sortable(p)) { AppState.error("THIS LIST SORTS ITSELF"); return }
+        val list = games(p)
+        Sorter.start(p.key, p.key, list.map { it.id }, 1, AppState.cursor(p.key).coerceIn(0, (list.size - 1).coerceAtLeast(0)))
+    }
 
     fun selected(p: Page.Games): Game? {
         val list = games(p)
@@ -416,7 +448,7 @@ object GamesPage {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (g != null) {
                         val sel = i == idx
-                        ListRow(sel, Modifier.tap(i) {
+                        ListRow(sel, Modifier.sortable(i, Sorter.isHeld(p.key, i), start = { AppState.setCursor(p.key, i); startSort(p) }) {
                             if (AppState.cursor(p.key) == i) AppState.launchGame(g) else { AppState.setCursor(p.key, i); Sfx.play(Sfx.S.NAV) }
                         }, height = 36f) { fg ->
                             Tx("%03d".format(i + 1), 9f, fg.copy(alpha = 0.7f))

@@ -161,3 +161,76 @@ object GameMenu {
         }
     }
 }
+
+// ======================================================================
+// X on an app: options
+// ======================================================================
+object AppMenu {
+    private const val ROWS = 6
+
+    fun open(app: AppEntry) {
+        AppState.appMenu = app
+        AppState.appMenuIdx = 0
+        Sfx.play(Sfx.S.SELECT)
+    }
+
+    private fun close() {
+        AppState.appMenu = null
+    }
+
+    fun onAct(a: Act) {
+        val app = AppState.appMenu ?: return
+        when (a) {
+            Act.UP -> if (AppState.appMenuIdx > 0) { AppState.appMenuIdx--; Sfx.play(Sfx.S.NAV) }
+            Act.DOWN -> if (AppState.appMenuIdx < ROWS - 1) { AppState.appMenuIdx++; Sfx.play(Sfx.S.NAV) }
+            Act.A -> when (AppState.appMenuIdx) {
+                0 -> { close(); AppState.launchApp(app) }
+                1 -> {
+                    val on = Store.togglePin(app.id)
+                    Sfx.play(Sfx.S.FAVE)
+                    AppState.toast(if (on) "ADDED TO HOME" else "REMOVED FROM HOME")
+                }
+                2 -> { close(); AppState.pickIcon(app) }
+                3 -> { Store.setAppIcon(app.id, null); Sfx.play(Sfx.S.TOGGLE); AppState.toast("ICON RESET") }
+                4 -> { close(); AppsRepo.openInfo(App.instance, app) }
+                else -> { close(); Sfx.play(Sfx.S.BACK) }
+            }
+            Act.B, Act.X -> { close(); Sfx.play(Sfx.S.BACK) }
+            else -> {}
+        }
+    }
+
+    @Composable
+    fun View(app: AppEntry) {
+        val pal = LocalPal.current
+        Box(Modifier.fillMaxSize()) {
+            Dim()
+            Panel(Modifier.align(Alignment.Center).width(340.u), fill = pal.surf, cut = 16f, stroke = 2.4f, shadow = 7f) {
+                Column(Modifier.padding(16.u), verticalArrangement = Arrangement.spacedBy(6.u)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppsRepo.icon(app)?.let { androidx.compose.foundation.Image(it, null, Modifier.size(30.u)) }
+                        Spacer(Modifier.width(10.u))
+                        Tx(app.label.uppercase(), 13f, head = true, modifier = Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(4.u))
+                    val rows = listOf(
+                        G.PAD to "OPEN",
+                        G.STAR to if (Store.isPinned(app.id)) "REMOVE FROM HOME" else "ADD TO HOME",
+                        G.FOLDER to "CHANGE ICON FROM FILE",
+                        G.DISC to "RESET ICON",
+                        G.GEAR to "APP INFO",
+                        G.HEART to "CLOSE",
+                    )
+                    rows.forEachIndexed { i, (gl, label) ->
+                        val sel = i == AppState.appMenuIdx
+                        ListRow(sel, Modifier.tap(i) { AppState.appMenuIdx = i; onAct(Act.A) }, height = 30f) { fg ->
+                            Glyph(gl, if (sel) pal.surf else pal.soft, Modifier.size(18.u), shadow = false)
+                            Spacer(Modifier.width(10.u))
+                            Tx(label, 12f, fg, spacing = 1f)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
