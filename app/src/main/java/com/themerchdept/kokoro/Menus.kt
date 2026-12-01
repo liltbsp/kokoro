@@ -76,7 +76,7 @@ object QuickMenu {
 // X on a game: options
 // ======================================================================
 object GameMenu {
-    private const val ROWS = 7
+    private const val ROWS = 8
 
     fun open(g: Game) {
         AppState.menuGame = g
@@ -107,6 +107,7 @@ object GameMenu {
                 3 -> { AppState.menuGame = null; Sfx.play(Sfx.S.SELECT); AppState.pickArt(g, Art.Kind.COVER) }
                 4 -> { AppState.menuGame = null; Sfx.play(Sfx.S.SELECT); AppState.pickArt(g, Art.Kind.SHOT) }
                 5 -> { AppState.menuGame = null; Sfx.play(Sfx.S.SELECT); Scraper.scrapeOne(g) }
+                6 -> { AppState.menuGame = null; Store.hide(g.id); Sfx.play(Sfx.S.BACK); AppState.toast("HIDDEN · UNHIDE IN SETTINGS") }
                 else -> { AppState.menuGame = null; Sfx.play(Sfx.S.BACK) }
             }
             Act.B, Act.X -> { AppState.menuGame = null; Sfx.play(Sfx.S.BACK) }
@@ -138,6 +139,7 @@ object GameMenu {
                         Triple(G.FOLDER, "COVER FROM FILE", ""),
                         Triple(G.GRID, "SCREENSHOT FROM FILE", ""),
                         Triple(G.SEARCH, if (Scraper.supported(g)) "SCRAPE ART ONLINE" else "NO ONLINE ART FOR THIS SYSTEM", ""),
+                        Triple(G.SPARKLE, "HIDE GAME", ""),
                         Triple(G.HEART, "CLOSE", ""),
                     )
                     rows.forEachIndexed { i, (gl, label, value) ->
@@ -166,7 +168,7 @@ object GameMenu {
 // X on an app: options
 // ======================================================================
 object AppMenu {
-    private const val ROWS = 6
+    private const val ROWS = 7
 
     fun open(app: AppEntry) {
         AppState.appMenu = app
@@ -193,6 +195,13 @@ object AppMenu {
                 2 -> { close(); AppState.pickIcon(app) }
                 3 -> { Store.setAppIcon(app.id, null); Sfx.play(Sfx.S.TOGGLE); AppState.toast("ICON RESET") }
                 4 -> { close(); AppsRepo.openInfo(App.instance, app) }
+                5 -> {
+                    close()
+                    Store.hide("app:" + app.id)
+                    if (Store.isPinned(app.id)) Store.togglePin(app.id)
+                    Sfx.play(Sfx.S.BACK)
+                    AppState.toast("HIDDEN · UNHIDE IN SETTINGS")
+                }
                 else -> { close(); Sfx.play(Sfx.S.BACK) }
             }
             Act.B, Act.X -> { close(); Sfx.play(Sfx.S.BACK) }
@@ -219,6 +228,7 @@ object AppMenu {
                         G.FOLDER to "CHANGE ICON FROM FILE",
                         G.DISC to "RESET ICON",
                         G.GEAR to "APP INFO",
+                        G.SPARKLE to "HIDE APP",
                         G.HEART to "CLOSE",
                     )
                     rows.forEachIndexed { i, (gl, label) ->

@@ -111,7 +111,7 @@ object AppsPage {
         val app = AppsRepo.ordered().getOrNull(AppState.cursor("apps")) ?: run { ShowcaseIdle(); return }
         Box(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                Panel(Modifier.size(300.u), fill = pal.surf, cut = 26f, stroke = 3f, shadow = 10f, contentAlignment = Alignment.Center) {
+                Panel(Modifier.size(300.u).tap("app") { AppState.launchApp(app) }, fill = pal.surf, cut = 26f, stroke = 3f, shadow = 10f, contentAlignment = Alignment.Center) {
                     AppsRepo.icon(app)?.let { Image(it, null, Modifier.size(190.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(160.u))
                 }
                 Spacer(Modifier.width(36.u))
@@ -393,6 +393,12 @@ object ConfigPage {
                     if (txt.isNullOrEmpty() || txt.length < 16 || txt.contains(' ')) AppState.error("COPY YOUR IIDB KEY FIRST")
                     else { Store.setIidbKey(txt); Sfx.play(Sfx.S.FAVE); AppState.toast("IIDB KEY SAVED"); Scraper.testKey() }
                 }),
+            Opt("HIDDEN ITEMS", "Apps and games you hid from their options menu. Press A to bring them all back.",
+                { "${Store.hidden.size}" }, press = {
+                    val n = Store.unhideAll()
+                    Sfx.play(Sfx.S.FAVE)
+                    AppState.toast(if (n == 0) "NOTHING IS HIDDEN" else "UNHID $n ITEMS")
+                }),
             Opt("SCRAPE MISSING ART", "Download art for every game without a cover: iiDB first (if your key is set), then the libretro thumbnail database. Press again to stop.",
                 { if (Scraper.running) "${Scraper.done}/${Scraper.total}" else "" }, press = { Scraper.scrapeMissing() }),
             Opt("UI SOUNDS", "Bleeps and bloops on every move.",
@@ -416,7 +422,7 @@ object ConfigPage {
             Opt("SET AS HOME SCREEN", "Make Kokoro what the home button opens.", { "" },
                 press = { AppState.activityRef?.get()?.openHomeSettings() }),
             Opt("ABOUT", "Kokoro · a Flat Y2K launcher built for the AYN Thor and other dual-screen handhelds.",
-                { "V0.3 · ${Library.index.games.size} GAMES" }),
+                { "V0.4 · ${Library.index.games.size} GAMES" }),
         )
     }
 
@@ -479,7 +485,7 @@ object ConfigPage {
                 Tx(r.desc, 14f, pal.ink2, maxLines = 3)
                 Spacer(Modifier.height(20.u))
                 val v = r.value()
-                if (v.isNotEmpty()) Panel(fill = pal.surf, cut = 12f, shadow = 6f) {
+                if (v.isNotEmpty()) Panel(Modifier.tap("value") { r.change?.invoke(1) ?: r.press?.invoke(); Sfx.play(Sfx.S.TOGGLE) }, fill = pal.surf, cut = 12f, shadow = 6f) {
                     Tx(v, 26f, head = true, modifier = Modifier.padding(horizontal = 18.u, vertical = 10.u))
                 }
                 Spacer(Modifier.weight(1f))
@@ -488,7 +494,7 @@ object ConfigPage {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.u)) {
                     Palettes.all.forEach { p ->
                         val cur = p.id == pal.id
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.tap(p.id) { AppState.palette = p; Store.update { it.copy(palette = p.id) }; Sfx.play(Sfx.S.TOGGLE) }, horizontalAlignment = Alignment.CenterHorizontally) {
                             Panel(Modifier.offset(if (cur) (-3).u else 0.u, if (cur) (-3).u else 0.u), fill = p.field, cut = 8f, stroke = if (cur) 2.6f else 1.6f, shadow = if (cur) 6f else 3f) {
                                 Row(Modifier.padding(6.u), horizontalArrangement = Arrangement.spacedBy(3.u)) {
                                     listOf(p.surf, p.acc, p.soft, p.ink).forEach { c ->
@@ -775,7 +781,7 @@ object TunesPage {
         val track = Music.currentTrack
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             // cassette
-            Panel(Modifier.width(360.u).height(240.u), fill = pal.acc, cut = 22f, stroke = 3f, shadow = 10f) {
+            Panel(Modifier.width(360.u).height(240.u).tap("cassette") { Music.toggle() }, fill = pal.acc, cut = 22f, stroke = 3f, shadow = 10f) {
                 Column(Modifier.fillMaxSize().padding(18.u)) {
                     Panel(Modifier.fillMaxWidth().height(70.u), fill = pal.surf, cut = 10f, shadow = 0f) {
                         Column(Modifier.padding(horizontal = 12.u, vertical = 8.u)) {

@@ -1,6 +1,7 @@
 package com.themerchdept.kokoro
 
 import android.app.Application
+import android.app.ActivityOptions
 import android.app.Presentation
 import android.content.Intent
 import android.content.IntentFilter
@@ -112,8 +113,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var dm: DisplayManager
 
     private val displayListener = object : DisplayManager.DisplayListener {
-        override fun onDisplayAdded(displayId: Int) = syncPresentation()
-        override fun onDisplayRemoved(displayId: Int) = syncPresentation()
+        override fun onDisplayAdded(displayId: Int) = syncSecondary(force = true)
+        override fun onDisplayRemoved(displayId: Int) = syncSecondary(force = true)
         override fun onDisplayChanged(displayId: Int) {}
     }
 
@@ -125,15 +126,7 @@ class MainActivity : ComponentActivity() {
         hideBars(window)
         setContent { Root(isMainWindow = true) }
 
-        if (!AppState.bootStarted) {
-            AppState.bootStarted = true
-            AppState.scope.launch {
-                delay(250)
-                Sfx.play(Sfx.S.BOOT)
-                delay(1700)
-                AppState.booted = true
-            }
-        }
+        AppState.startBoot()
 
         // Clock + battery for the status bar.
         lifecycleScope.launch {
@@ -164,7 +157,6 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         dm.registerDisplayListener(displayListener, null)
-        syncPresentation()
     }
 
     override fun onStop() {
@@ -177,6 +169,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         hideBars(window)
+        AppState.nowPlaying = null
+        // Take the bottom screen back every time KOKORO comes to the front.
+        syncSecondary(force = false)
         val had = AppState.hasStorage
         AppState.hasStorage = Environment.isExternalStorageManager()
         Store.endSession()?.let { (id, secs) ->
@@ -215,7 +210,14 @@ class MainActivity : ComponentActivity() {
             .onFailure { AppState.error("HOME SETTINGS NOT AVAILABLE") }
     }
 
-    private fun syncPresentation() {
+    private var lastSecondaryLaunch = 0L
+
+    /**
+     * Puts KOKORO on the second display. Preferred: a real activity there (SecondaryActivity), which is also
+     * registered as the secondary-display home so the stock launcher can't take that screen.
+     * Fallback: a Presentation window if Android refuses to start an activity on that display.
+     */
+    private fun syncSecondary(force: Boolean) {
         val myId = display?.displayId ?: Display.DEFAULT_DISPLAY
         AppState.primaryDisplay = myId
         val candidates = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).toList() + dm.displays.toList()
@@ -228,16 +230,29 @@ class MainActivity : ComponentActivity() {
             return
         }
         AppState.secondaryDisplay = other.displayId
-        if (presentation?.display?.displayId == other.displayId && presentation?.isShowing == true) {
-            AppState.secondScreen = true
-            return
+        AppState.secondScreen = true
+        if (SecondaryActivity.resumed && !force) return
+        val now = System.currentTimeMillis()
+        if (now - lastSecondaryLaunch < 1500 && !force) return
+        lastSecondaryLaunch = now
+        try {
+            val i = Intent(this, SecondaryActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            startActivity(i, ActivityOptions.makeBasic().setLaunchDisplayId(other.displayId).toBundle())
+            presentation?.dismiss()
+            presentation = null
+        } catch (e: Exception) {
+            showPresentation(other)
         }
+    }
+
+    private fun showPresentation(other: Display) {
+        if (presentation?.display?.displayId == other.displayId && presentation?.isShowing == true) return
         presentation?.dismiss()
         val p = CompanionPresentation(this, other)
         try {
             p.show()
             presentation = p
-            AppState.secondScreen = true
         } catch (e: Exception) {
             presentation = null
             AppState.secondScreen = false
@@ -251,7 +266,47 @@ class MainActivity : ComponentActivity() {
         Input.onMotion(ev) || super.dispatchGenericMotionEvent(ev)
 }
 
-/** The second screen. Shares all state with the activity; renders the other role. */
+/**
+ * KOKORO on the second (bottom) display. Registered as SECONDARY_HOME, so when KOKORO is the
+ * default home app, Android puts this here instead of the stock launcher.
+ */
+class SecondaryActivity : ComponentActivity() {
+    companion object {
+        @Volatile var resumed = false
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(ColorDrawable(Color.BLACK))
+        hideBars(window)
+        setContent { Root(isMainWindow = false) }
+        AppState.startBoot()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        hideBars(window)
+    }
+
+    override fun onPause() {
+        resumed = false
+        super.onPause()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_SECONDARY_HOME)) AppState.goHome()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        Input.onKey(event) || super.dispatchKeyEvent(event)
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean =
+        Input.onMotion(ev) || super.dispatchGenericMotionEvent(ev)
+}
+
+/** Fallback second screen when an activity can't be started there. Shares all state; renders the other role. */
 class CompanionPresentation(private val host: MainActivity, display: Display) : Presentation(host, display) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

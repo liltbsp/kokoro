@@ -57,7 +57,7 @@ object AppsRepo {
     }
 
     /** Apps in the user's custom order. */
-    fun ordered(): List<AppEntry> = Store.ordered("apps", apps) { it.id }
+    fun ordered(): List<AppEntry> = Store.ordered("apps", apps.filter { !Store.isHidden("app:" + it.id) }) { it.id }
 
     fun byId(id: String): AppEntry? = apps.firstOrNull { it.id == id }
 

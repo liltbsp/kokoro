@@ -94,6 +94,13 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
 
 ---
 
+## What's new in 0.4
+
+- **The bottom screen belongs to KOKORO.** It now runs a real activity on the second display, registered as that display's home (SECONDARY_HOME). With KOKORO set as the default home app, the stock launcher can't take it over, and KOKORO takes the screen back every time you return.
+- **Now Playing** on the bottom screen while a game runs: art, title and a session timer.
+- **Hide**: hide any app or game from its options menu. **Settings → Hidden items** brings them all back.
+- **Top-screen touch**: swipe to move, and tap the big tile, PLAY, a cover (opens options), an app icon, the cassette or a theme swatch.
+
 ## What's new in 0.3
 
 - **App options** (X on any app): open, add to or remove from home, change icon from a file, reset icon, app info. Pinned apps show up as tiles on the home grid.

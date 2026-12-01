@@ -31,6 +31,20 @@ object AppState {
     // ---- lifecycle ----
     var booted by mutableStateOf(false)
     var bootStarted = false
+    /** The game running right now (shown on the bottom screen while you play). */
+    var nowPlaying by mutableStateOf<Game?>(null)
+    var nowPlayingSince = 0L
+
+    fun startBoot() {
+        if (bootStarted) return
+        bootStarted = true
+        scope.launch {
+            delay(250)
+            Sfx.play(Sfx.S.BOOT)
+            delay(1700)
+            booted = true
+        }
+    }
     var hasStorage by mutableStateOf(true)
     var secondScreen by mutableStateOf(false)
     var primaryDisplay: Int = 0
@@ -172,7 +186,11 @@ object AppState {
             delay(Loaders.DURATION_MS)
             val ctx = activityRef?.get() ?: App.instance
             val err = Emulators.launch(ctx, g, gameDisplayId())
-            if (err == null) Store.startSession(g) else error(err)
+            if (err == null) {
+                Store.startSession(g)
+                nowPlaying = g
+                nowPlayingSince = System.currentTimeMillis()
+            } else error(err)
             delay(250)
             launching = null
         }

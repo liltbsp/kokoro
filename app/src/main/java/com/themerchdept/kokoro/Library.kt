@@ -159,7 +159,9 @@ object Library {
     fun mostPlayed(): List<Game> = index.games.filter { Store.stat(it.id).plays > 0 }
         .sortedWith(compareByDescending<Game> { Store.stat(it.id).seconds }.thenByDescending { Store.stat(it.id).plays }).take(40)
 
-    fun collection(col: String): List<Game> = when {
+    fun collection(col: String): List<Game> = collectionAll(col).filter { !Store.isHidden(it.id) }
+
+    private fun collectionAll(col: String): List<Game> = when {
         col == "fav" -> favorites()
         col == "recent" -> recent()
         col == "top" -> mostPlayed()

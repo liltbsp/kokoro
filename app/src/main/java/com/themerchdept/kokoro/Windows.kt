@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
 
 enum class Role { GRID, SHOW, BOTH }
 
@@ -65,7 +67,10 @@ fun GridWindow() {
     Field {
         FrameLine(inset = 6f, cut = 16f, alpha = 0.45f)
         Ambient(grid = true)
-        if (AppState.booted) {
+        val playing = AppState.nowPlaying
+        if (AppState.booted && playing != null) {
+            NowPlaying(playing)
+        } else if (AppState.booted) {
             Column(Modifier.fillMaxSize().padding(horizontal = 18.u, vertical = 14.u)) {
                 StatusBar()
                 Spacer(Modifier.height(10.u))
@@ -93,7 +98,7 @@ fun ShowWindow() {
         if (AppState.booted) Backdrop()
         Ambient(grid = false)
         if (AppState.booted) {
-            Box(Modifier.fillMaxSize().padding(horizontal = 30.u, vertical = 24.u)) { PageShow() }
+            Box(Modifier.fillMaxSize().padding(horizontal = 30.u, vertical = 24.u).swipeNav()) { PageShow() }
         } else BootShow()
         if (AppState.launching != null) Loaders.Overlay(big = true)
     }
@@ -270,7 +275,7 @@ fun BoxScope.BootShow() {
         Row(horizontalArrangement = Arrangement.spacedBy(10.u)) {
             Chip("DUAL SCREEN", pal.surf, 12f)
             Chip(pal.theme, pal.soft, 12f)
-            Chip("V0.3", pal.ink, 12f)
+            Chip("V0.4", pal.ink, 12f)
         }
         Spacer(Modifier.height(22.u))
         SegMeter(16, (t * 17).toInt().coerceAtMost(16), segW = 14f, segH = 20f, gap = 5f, rising = false)
@@ -326,4 +331,49 @@ fun LaunchOverlay(big: Boolean) {
                 rising = false, fill = pal.surf, empty = pal.acc)
         }
     }
+}
+
+
+/** Bottom screen while a game runs on the top one. */
+@Composable
+private fun BoxScope.NowPlaying(g: Game) {
+    val pal = LocalPal.current
+    val art = rememberArt(g, Art.Kind.COVER)
+    var secs by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    androidx.compose.runtime.LaunchedEffect(g.id) {
+        while (true) {
+            secs = (System.currentTimeMillis() - AppState.nowPlayingSince) / 1000
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    Column(Modifier.align(Alignment.Center).padding(20.u), horizontalAlignment = Alignment.CenterHorizontally) {
+        Chip("NOW PLAYING", pal.acc, 12f, head = true)
+        Spacer(Modifier.height(14.u))
+        ArtOrPlaceholder(art, Systems.byId(g.system)?.code ?: "", g.title, Modifier.size(200.u), fit = art != null)
+        Spacer(Modifier.height(14.u))
+        OutlinedTx(g.title.uppercase(), 24f, pal.surf, pal.ink, shadow = 0f, maxLines = 2, align = TextAlign.Center)
+        Spacer(Modifier.height(6.u))
+        Tx("%02d:%02d:%02d".format(secs / 3600, (secs / 60) % 60, secs % 60), 30f, head = true)
+        Spacer(Modifier.height(14.u))
+        Chip("TAP TO RETURN TO KOKORO", pal.surf, 10f, modifier = Modifier.tap("np") { AppState.nowPlaying = null })
+    }
+}
+
+
+/** Top-screen touch: swipe to move the cursor (left/right on grids, up/down on lists). */
+fun Modifier.swipeNav(): Modifier = this.pointerInput(Unit) {
+    var total = androidx.compose.ui.geometry.Offset.Zero
+    androidx.compose.foundation.gestures.detectDragGestures(
+        onDragStart = { total = androidx.compose.ui.geometry.Offset.Zero },
+        onDrag = { change, amount -> change.consume(); total += amount },
+        onDragEnd = {
+            val min = 48.dp.toPx()
+            val dx = total.x
+            val dy = total.y
+            when {
+                kotlin.math.abs(dx) > kotlin.math.abs(dy) && kotlin.math.abs(dx) > min -> AppState.act(if (dx < 0) Act.RIGHT else Act.LEFT)
+                kotlin.math.abs(dy) > min -> AppState.act(if (dy < 0) Act.DOWN else Act.UP)
+            }
+        },
+    )
 }

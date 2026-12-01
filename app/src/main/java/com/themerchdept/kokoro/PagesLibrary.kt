@@ -254,7 +254,7 @@ object HomePage {
             Row(Modifier.fillMaxSize()) {
                 // big tile
                 Box(Modifier.fillMaxHeight().aspectRatio(0.92f).padding(top = 10.u, bottom = 40.u, end = 26.u)) {
-                    Panel(Modifier.fillMaxSize(), fill = fill, cut = 26f, stroke = 3f, shadow = 10f) {
+                    Panel(Modifier.fillMaxSize().tap("bigtile") { t.open() }, fill = fill, cut = 26f, stroke = 3f, shadow = 10f) {
                         Tx("%02d".format(idx + 1), 18f, pal.on(fill), head = true, modifier = Modifier.align(Alignment.TopStart).padding(16.u))
                         Box(Modifier.align(Alignment.Center)) {
                             if (t.app != null) {
@@ -489,7 +489,7 @@ object GamesPage {
             Row(Modifier.fillMaxSize()) {
                 ArtOrPlaceholder(
                     cover ?: shot, sys?.code ?: "", g.title,
-                    Modifier.fillMaxHeight().aspectRatio(0.8f).padding(top = 8.u, bottom = 14.u, end = 10.u),
+                    Modifier.fillMaxHeight().aspectRatio(0.8f).padding(top = 8.u, bottom = 14.u, end = 10.u).tap("cover") { GameMenu.open(g) },
                     cut = 22f, fit = cover != null,
                 )
                 Spacer(Modifier.width(26.u))
@@ -517,7 +517,7 @@ object GamesPage {
                     }
                     Spacer(Modifier.weight(1f))
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Panel(fill = pal.acc, stroke = 2.6f, shadow = 7f, shape = Pill) {
+                        Panel(Modifier.tap("play") { AppState.launchGame(g) }, fill = pal.acc, stroke = 2.6f, shadow = 7f, shape = Pill) {
                             Row(Modifier.padding(horizontal = 26.u, vertical = 12.u), verticalAlignment = Alignment.CenterVertically) {
                                 KeyBadge("A", 22f)
                                 Spacer(Modifier.width(12.u))

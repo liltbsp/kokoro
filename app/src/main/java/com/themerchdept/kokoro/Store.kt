@@ -83,6 +83,9 @@ object Store {
         private set
     var iidbKey by mutableStateOf("")
         private set
+    /** Hidden apps ("app:pkg/activity") and games (game id). */
+    var hidden by mutableStateOf<Set<String>>(emptySet())
+        private set
 
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences("kokoro", Context.MODE_PRIVATE)
@@ -113,6 +116,7 @@ object Store {
             buildMap { o.keys().forEach { k -> val a = o.getJSONArray(k); put(k, (0 until a.length()).map { a.getString(it) }) } }
         }.getOrDefault(emptyMap())
         iidbKey = prefs.getString("iidbKey", "") ?: ""
+        hidden = prefs.getStringSet("hidden", emptySet())?.toSet() ?: emptySet()
         if (iidbKey.isEmpty()) {
             runCatching { File(Environment.getExternalStorageDirectory(), "Kokoro/iidb_key.txt").readText().trim() }
                 .getOrNull()?.takeIf { it.isNotEmpty() }?.let { setIidbKey(it) }
@@ -174,6 +178,20 @@ object Store {
     fun setIidbKey(k: String) {
         iidbKey = k.trim()
         prefs.edit().putString("iidbKey", iidbKey).apply()
+    }
+
+    fun isHidden(id: String) = id in hidden
+
+    fun hide(id: String) {
+        hidden = hidden + id
+        prefs.edit().putStringSet("hidden", hidden).apply()
+    }
+
+    fun unhideAll(): Int {
+        val n = hidden.size
+        hidden = emptySet()
+        prefs.edit().putStringSet("hidden", hidden).apply()
+        return n
     }
 
     // ---------------- favorites ----------------
