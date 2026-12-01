@@ -170,6 +170,7 @@ object Store {
         return items.withIndex().sortedWith(compareBy({ pos[id(it.value)] ?: Int.MAX_VALUE }, { it.index })).map { it.value }
     }
 
+    @JvmName("saveIidbKey")
     fun setIidbKey(k: String) {
         iidbKey = k.trim()
         prefs.edit().putString("iidbKey", iidbKey).apply()
