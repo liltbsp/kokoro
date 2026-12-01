@@ -1,0 +1,199 @@
+package com.themerchdept.kokoro
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.SoundPool
+import android.os.Environment
+import android.provider.Settings as AndroidSettings
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+// ======================================================================
+// Installed Android apps
+// ======================================================================
+data class AppEntry(val label: String, val pkg: String, val activity: String, val icon: ImageBitmap?)
+
+object AppsRepo {
+    var apps by mutableStateOf<List<AppEntry>>(emptyList())
+        private set
+
+    suspend fun load(ctx: Context) {
+        val list = withContext(Dispatchers.IO) {
+            val pm = ctx.packageManager
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(intent, 0)
+                .filter { it.activityInfo.packageName != ctx.packageName }
+                .map { ri ->
+                    val icon = runCatching { ri.loadIcon(pm).toBitmap(144, 144).asImageBitmap() }.getOrNull()
+                    AppEntry(ri.loadLabel(pm).toString(), ri.activityInfo.packageName, ri.activityInfo.name, icon)
+                }
+                .distinctBy { it.pkg + "/" + it.activity }
+                .sortedBy { it.label.lowercase() }
+        }
+        apps = list
+    }
+
+    fun launch(ctx: Context, app: AppEntry, displayId: Int?): String? = try {
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(ComponentName(app.pkg, app.activity))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        val opts = if (displayId != null) android.app.ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle() else null
+        ctx.startActivity(i, opts)
+        null
+    } catch (e: Exception) {
+        "CAN'T OPEN ${app.label.uppercase()}"
+    }
+
+    fun openInfo(ctx: Context, app: AppEntry) {
+        runCatching {
+            ctx.startActivity(
+                Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.pkg))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+}
+
+// ======================================================================
+// UI sounds
+// ======================================================================
+object Sfx {
+    enum class S { NAV, SELECT, BACK, TOGGLE, ERROR, LAUNCH, BOOT, FAVE }
+
+    private var pool: SoundPool? = null
+    private val ids = HashMap<S, Int>()
+
+    fun init(ctx: Context) {
+        val p = SoundPool.Builder()
+            .setMaxStreams(4)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            ).build()
+        ids[S.NAV] = p.load(ctx, R.raw.sfx_nav, 1)
+        ids[S.SELECT] = p.load(ctx, R.raw.sfx_select, 1)
+        ids[S.BACK] = p.load(ctx, R.raw.sfx_back, 1)
+        ids[S.TOGGLE] = p.load(ctx, R.raw.sfx_toggle, 1)
+        ids[S.ERROR] = p.load(ctx, R.raw.sfx_error, 1)
+        ids[S.LAUNCH] = p.load(ctx, R.raw.sfx_launch, 1)
+        ids[S.BOOT] = p.load(ctx, R.raw.sfx_boot, 1)
+        ids[S.FAVE] = p.load(ctx, R.raw.sfx_fave, 1)
+        pool = p
+    }
+
+    fun play(s: S) {
+        if (!Store.settings.sounds) return
+        val id = ids[s] ?: return
+        pool?.play(id, 0.8f, 0.8f, 1, 0, 1f)
+    }
+}
+
+// ======================================================================
+// Music player (launcher BGM + Music page)
+// ======================================================================
+object Music {
+    var tracks by mutableStateOf<List<File>>(emptyList())
+        private set
+    var current by mutableIntStateOf(-1)
+        private set
+    var playing by mutableStateOf(false)
+        private set
+    var shuffle by mutableStateOf(false)
+
+    private var mp: MediaPlayer? = null
+    private val exts = setOf("mp3", "ogg", "m4a", "flac", "wav", "opus", "aac")
+
+    val currentTrack: File? get() = tracks.getOrNull(current)
+
+    fun folders(): List<File> = listOf(
+        File(Environment.getExternalStorageDirectory(), "Kokoro/music"),
+        File(Environment.getExternalStorageDirectory(), "Music"),
+        File(File(Store.settings.romsRoot).parentFile ?: Environment.getExternalStorageDirectory(), "Music"),
+    ).distinctBy { it.absolutePath }
+
+    suspend fun scan() {
+        val found = withContext(Dispatchers.IO) {
+            val out = ArrayList<File>()
+            folders().forEach { d -> d.walkTopDown().maxDepth(3).filter { it.isFile && it.extension.lowercase() in exts }.forEach { out += it } }
+            out.distinctBy { it.absolutePath }.sortedBy { it.name.lowercase() }
+        }
+        val playingPath = currentTrack?.absolutePath
+        tracks = found
+        current = if (playingPath != null) found.indexOfFirst { it.absolutePath == playingPath } else -1
+    }
+
+    fun play(i: Int) {
+        val f = tracks.getOrNull(i) ?: return
+        release()
+        runCatching {
+            mp = MediaPlayer().apply {
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                setDataSource(f.absolutePath)
+                setOnCompletionListener { next() }
+                prepare()
+                start()
+            }
+            current = i
+            playing = true
+        }.onFailure {
+            playing = false
+            AppState.toast("CAN'T PLAY ${f.name.uppercase()}")
+        }
+    }
+
+    fun toggle() {
+        val p = mp
+        if (p == null) {
+            if (tracks.isNotEmpty()) play(if (current >= 0) current else 0)
+            return
+        }
+        if (p.isPlaying) { p.pause(); playing = false } else { p.start(); playing = true }
+    }
+
+    fun pause() {
+        mp?.let { if (it.isPlaying) it.pause() }
+        playing = false
+    }
+
+    fun next() {
+        if (tracks.isEmpty()) return
+        play(if (shuffle) tracks.indices.random() else (current + 1).mod(tracks.size))
+    }
+
+    fun prev() {
+        if (tracks.isEmpty()) return
+        play((current - 1).mod(tracks.size))
+    }
+
+    /** 0..1 progress, for the UI to poll. */
+    fun progress(): Float {
+        val p = mp ?: return 0f
+        return runCatching { if (p.duration <= 0) 0f else p.currentPosition.toFloat() / p.duration }.getOrDefault(0f)
+    }
+
+    fun positionText(): String {
+        val p = mp ?: return "00:00 / 00:00"
+        fun f(ms: Int) = "%02d:%02d".format(ms / 60000, (ms / 1000) % 60)
+        return runCatching { "${f(p.currentPosition)} / ${f(p.duration)}" }.getOrDefault("00:00 / 00:00")
+    }
+
+    private fun release() {
+        runCatching { mp?.release() }
+        mp = null
+    }
+}

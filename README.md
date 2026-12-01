@@ -1,0 +1,143 @@
+# KOKORO 心 — a dual-screen launcher for the AYN Thor
+
+Kokoro (Japanese for "heart") is a frontend in the Flat Y2K style from the THOR-404 mockups: flat colour fields, thick outlines, hard drop shadows and chamfered corners. It uses both of the Thor's screens. The menu goes on one screen and a "showcase" with art, stats and big type goes on the other.
+
+Kotlin + Jetpack Compose, single module, no third-party libraries.
+
+---
+
+## Install with Obtainium (recommended)
+
+1. Install [Obtainium](https://github.com/ImranR98/Obtainium) on the Thor.
+2. **Add app** → paste this repo's GitHub URL → **Add**.
+3. Obtainium installs the latest release. When a new version is tagged, it shows up as an update.
+
+Every push to `main` is built by GitHub Actions and published to **Releases** as `v0.2.0-b<build>`. The **Actions** tab shows whether a build compiled.
+
+## Build & install (Android Studio)
+
+1. Install **Android Studio** (Ladybug or newer) on your Mac.
+2. **File → Open…** and pick this `Kokoro` folder. Let Gradle sync. The first sync downloads the Android SDK pieces and takes a few minutes.
+3. On the Thor: **Settings → About → tap Build number 7×**. Then go to **Developer options → USB debugging: on**.
+4. Plug the Thor in, pick it in the device dropdown and press **Run ▶**.
+   *Or:* **Build → Build App Bundle(s)/APK(s) → Build APK(s)** and copy `app/build/outputs/apk/debug/app-debug.apk` to the Thor.
+
+### First launch
+- Press **A** on the "File access needed" panel and switch on **All files access**. The launcher needs this to read ROM folders and music anywhere on internal storage or an SD card.
+- To make it your home screen: **START → Settings → Set as home screen**.
+
+---
+
+## Folders
+
+```
+/storage/emulated/0/ROMs/          ← or ROMs on an SD card (Settings → ROM folder cycles what it finds)
+├── snes/        Super Mario World (USA).sfc
+├── gba/
+├── psx/         game.m3u  (+ the .cue/.chd it lists are hidden automatically)
+├── nds/
+└── …            same folder names as ES-DE / Cocoon: nes, snes, n64, gb, gbc, gba, nds, n3ds,
+                 gc, wii, switch, psx, ps2, psp, genesis, segacd, sega32x, mastersystem, gamegear,
+                 saturn, dreamcast, pcengine, neogeo, ngp, arcade, atari2600, atari7800, lynx,
+                 wonderswan, virtualboy
+```
+
+**Box art and screenshots:** any of these work. File names must match the ROM name.
+- `ROMs/snes/media/covers/<rom>.png`, also `media/boxart`, `media/box2dfront`, `images/`
+- `ROMs/snes/media/screenshots/<rom>.png`, also `media/snaps`
+- ES-DE scrapes: `ES-DE/downloaded_media/snes/covers|screenshots/`
+
+**Music:** `Kokoro/music/` or `Music/` on internal storage.
+
+---
+
+## Controls
+
+| Button | Everywhere |
+|---|---|
+| D-pad / left stick | Move |
+| A | Open / play |
+| B | Back |
+| X | Search (home) · Game options (game list) · Delete (keyboard) |
+| Y | Apps (home) · Favourite (game list) · Space (keyboard) |
+| L1 / R1 | Page up / down |
+| START | Quick menu |
+| SELECT | Swap which screen gets the menu |
+
+Touch works on both screens: tap to select, tap again to open.
+
+If your face buttons are in Nintendo layout, change **Settings → Button layout**.
+
+---
+
+## Emulators
+
+Each system has a default and you can change it per system (**Settings → Emulators**, or **X → Emulator** on any game).
+
+| Profile | Package(s) | How the ROM is passed |
+|---|---|---|
+| RetroArch | `com.retroarch.aarch64`, `com.retroarch` | `ROM` path + `LIBRETRO` core + `CONFIGFILE` |
+| DuckStation | `com.github.stenzek.duckstation` | `bootPath` (content URI) |
+| NetherSX2 | `xyz.aethersx2.android` | `bootPath` (content URI) |
+| PPSSPP | `org.ppsspp.ppsspp(gold)` | ACTION_VIEW |
+| Dolphin | `org.dolphinemu.dolphinemu` | `AutoStartFile` |
+| melonDS | `me.magnum.melonds` | `uri` |
+| DraStic | `com.dsemu.drastic` | `GAMEPATH` |
+| Azahar / Lime3DS | `org.azahar_emu.azahar`, `io.github.lime3ds.android` | ACTION_VIEW |
+| Flycast | `com.flycast.emulator` | ACTION_VIEW |
+| Eden | `dev.eden.eden_emulator` | ACTION_VIEW |
+| M64Plus FZ | `org.mupen64plusae.v3.fzurita` | ACTION_VIEW |
+
+RetroArch cores must be downloaded inside RetroArch first (Online Updater → Core Downloader). The core names Kokoro expects are listed in `Systems.kt` (e.g. `snes9x`, `mgba`, `genesis_plus_gx`).
+
+To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (which systems can use it).
+
+---
+
+## What's new in 0.2
+
+- **9 loading screens**, a random one for every launch: Stripes, Arrow Rush, Pipe Dream, Orbit, Fatal Error, Incoming Call, Heartbeat, Boarding Pass and Sticker Slap. To always use one, go to **Settings → Loading screen**.
+- **Artwork from files**: on any game press **X → Cover from file / Screenshot from file**. The image is saved as `<system>/media/covers|screenshots/<rom>.png`, so Cocoon and ES-DE can use it too.
+- **Online scraping** from the libretro thumbnail database, which is free and needs no account. Use **X → Scrape art online** for one game, or **Settings → Scrape missing art** for the whole library (press it again to stop). It tries the exact name first, then a fuzzy title match. Arcade, Neo Geo and Switch games aren't covered yet.
+- **QWERTY search keyboard**, staggered like a real one. D-pad up and down jumps to the nearest key.
+- **Ambient motion**: a shooting star, twinkles, an orbiting star, marching chevrons and blinking dots, all kept in the empty space between the frame and the content. You can turn it off in **Settings → Ambient motion**.
+- **Rounder kit**: pill chips, rows, buttons and toasts; round button badges; and soft-chamfer panels (two corners cut, two rounded). There's also an outlined logotype style for big titles.
+- **Theme names**: Afterglow, Frostbyte, Bluescreen and Hotwire.
+
+## Themes
+
+| Theme | Kit palette |
+|---|---|
+| HEARTBOLT | Pink |
+| AFTERGLOW | Amber |
+| STORMHEART | Lavender |
+| HEART.EXE | White |
+| FROSTBYTE | Aqua |
+| BLUESCREEN | Cobalt |
+| HOTWIRE | Red |
+
+To rename one, edit the third field of its line in `Palette.kt`.
+
+## What's in v0.1
+
+- Boot screen on both displays, with a jingle
+- **Home**: paged tile grid with Favorites, Recent, Most Played, every system that has games, Apps, Music, Stats, Search and Settings. The showcase screen shows the selected tile big, with play share and last played.
+- **Game list** per system or collection, with box art and screenshot on the showcase, play stats, favourites and per-game options
+- **Launch transition** with loading stripes, then it hands off to the emulator. Play time is recorded when you come back.
+- **Android app drawer** with icons
+- **Search** with an on-screen keyboard (physical keyboards work too) across games and apps
+- **Settings**: all 7 themes, swap screens, which screen games open on, button layout, UI sounds, launcher music, ROM folder, emulators, rescan, file access, set as home
+- **Stats & badges**: total time, sessions, top 5 games, and 12 local achievements with an unlock pop-up
+- **Music**: jukebox with a cassette display, equaliser, shuffle and optional background music while browsing
+- **Quick menu** on START, a clock and battery status bar, and UI sounds
+
+## Check these on the Thor first
+1. **Which screen is which.** By default the launcher shows the showcase on the screen Android starts it on, and the menu on the other. If it comes out backwards, press **SELECT**. The choice is saved.
+2. **Emulator hand-off.** The launch intents follow the conventions other frontends use, but emulator updates sometimes change them. If one fails, the toast names it. Send me the message and the emulator version.
+
+## Next up
+- Notifications tray (needs a notification-listener permission)
+- RetroAchievements (needs your RA username and API key)
+- Per-platform folder art and icon overlays, built the same way as the Cocoon theme
+- Scraper for box art
+- A design canvas of every screen

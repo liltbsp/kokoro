@@ -1,0 +1,163 @@
+package com.themerchdept.kokoro
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+
+// ======================================================================
+// START: quick menu
+// ======================================================================
+object QuickMenu {
+    private data class Item(val label: String, val glyph: G, val run: () -> Unit)
+
+    private val items = listOf(
+        Item("SEARCH", G.SEARCH) { open(Page.Search) },
+        Item("APPS", G.GRID) { open(Page.Apps) },
+        Item("MUSIC", G.NOTE) { open(Page.Tunes) },
+        Item("STATS & BADGES", G.TROPHY) { open(Page.Stats) },
+        Item("SETTINGS", G.GEAR) { open(Page.Config) },
+        Item("SWAP SCREENS", G.PAD) { AppState.quick = false; AppState.swapScreens() },
+        Item("RESCAN LIBRARY", G.DISC) { AppState.quick = false; AppState.rescan() },
+        Item("HOME", G.STAR) { AppState.goHome(); Sfx.play(Sfx.S.BACK) },
+    )
+
+    private fun open(p: Page) {
+        AppState.quick = false
+        if (AppState.page != p) AppState.push(p) else Sfx.play(Sfx.S.SELECT)
+    }
+
+    fun onAct(a: Act) {
+        when (a) {
+            Act.UP -> if (AppState.quickIdx > 0) { AppState.quickIdx--; Sfx.play(Sfx.S.NAV) }
+            Act.DOWN -> if (AppState.quickIdx < items.lastIndex) { AppState.quickIdx++; Sfx.play(Sfx.S.NAV) }
+            Act.A -> items[AppState.quickIdx].run()
+            Act.B, Act.START -> { AppState.quick = false; Sfx.play(Sfx.S.BACK) }
+            else -> {}
+        }
+    }
+
+    @Composable
+    fun View() {
+        val pal = LocalPal.current
+        Box(Modifier.fillMaxSize()) {
+            Dim()
+            Panel(Modifier.align(Alignment.Center).width(300.u), fill = pal.surf, cut = 16f, stroke = 2.4f, shadow = 7f) {
+                Column(Modifier.padding(16.u), verticalArrangement = Arrangement.spacedBy(6.u)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Chip("QUICK MENU", pal.acc, 11f, head = true)
+                        Spacer(Modifier.weight(1f))
+                        SegMeter(5, 3, segW = 5f, segH = 12f, gap = 2f)
+                    }
+                    Spacer(Modifier.height(4.u))
+                    items.forEachIndexed { i, item ->
+                        ListRow(i == AppState.quickIdx, Modifier.tap(i) { AppState.quickIdx = i; items[i].run() }, height = 34f) { fg ->
+                            Glyph(item.glyph, if (i == AppState.quickIdx) pal.surf else pal.soft, Modifier.size(20.u), shadow = false)
+                            Spacer(Modifier.width(10.u))
+                            Tx(item.label, 13f, fg, spacing = 1f)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ======================================================================
+// X on a game: options
+// ======================================================================
+object GameMenu {
+    private const val ROWS = 7
+
+    fun open(g: Game) {
+        AppState.menuGame = g
+        AppState.menuIdx = 0
+        Sfx.play(Sfx.S.SELECT)
+    }
+
+    private fun cycleEmu(g: Game, dir: Int) {
+        val sys = Systems.byId(g.system) ?: return
+        if (sys.emus.size < 2) { Sfx.play(Sfx.S.ERROR); return }
+        val cur = sys.emus.indexOf(Emulators.chosenFor(sys)).coerceAtLeast(0)
+        val next = sys.emus[(cur + dir).mod(sys.emus.size)]
+        Store.update { it.copy(emuFor = it.emuFor + (sys.id to next)) }
+        Sfx.play(Sfx.S.TOGGLE)
+    }
+
+    fun onAct(a: Act) {
+        val g = AppState.menuGame ?: return
+        when (a) {
+            Act.UP -> if (AppState.menuIdx > 0) { AppState.menuIdx--; Sfx.play(Sfx.S.NAV) }
+            Act.DOWN -> if (AppState.menuIdx < ROWS - 1) { AppState.menuIdx++; Sfx.play(Sfx.S.NAV) }
+            Act.LEFT -> if (AppState.menuIdx == 2) cycleEmu(g, -1)
+            Act.RIGHT -> if (AppState.menuIdx == 2) cycleEmu(g, 1)
+            Act.A -> when (AppState.menuIdx) {
+                0 -> { AppState.menuGame = null; AppState.launchGame(g) }
+                1 -> { Store.toggleFav(g.id); Sfx.play(Sfx.S.FAVE) }
+                2 -> cycleEmu(g, 1)
+                3 -> { AppState.menuGame = null; Sfx.play(Sfx.S.SELECT); AppState.pickArt(g, Art.Kind.COVER) }
+                4 -> { AppState.menuGame = null; Sfx.play(Sfx.S.SELECT); AppState.pickArt(g, Art.Kind.SHOT) }
+                5 -> { AppState.menuGame = null; Sfx.play(Sfx.S.SELECT); Scraper.scrapeOne(g) }
+                else -> { AppState.menuGame = null; Sfx.play(Sfx.S.BACK) }
+            }
+            Act.B, Act.X -> { AppState.menuGame = null; Sfx.play(Sfx.S.BACK) }
+            else -> {}
+        }
+    }
+
+    @Composable
+    fun View(g: Game) {
+        val pal = LocalPal.current
+        val sys = Systems.byId(g.system)
+        val emu = sys?.let { Emulators.byId(Emulators.chosenFor(it)) }
+        val installed = emu?.let { Emulators.installedPackage(App.instance, it) != null } ?: false
+        Box(Modifier.fillMaxSize()) {
+            Dim()
+            Panel(Modifier.align(Alignment.Center).width(340.u), fill = pal.surf, cut = 16f, stroke = 2.4f, shadow = 7f) {
+                Column(Modifier.padding(16.u), verticalArrangement = Arrangement.spacedBy(6.u)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Chip(sys?.code ?: "GAME", pal.acc, 11f, head = true)
+                        Spacer(Modifier.width(8.u))
+                        Tx(g.title.uppercase(), 12f, maxLines = 1, modifier = Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(4.u))
+                    val fav = Store.isFav(g.id)
+                    val rows = listOf(
+                        Triple(G.PAD, "PLAY", ""),
+                        Triple(G.STAR, if (fav) "REMOVE FAVORITE" else "ADD TO FAVORITES", ""),
+                        Triple(G.CART, "EMULATOR", (emu?.name ?: "NONE") + if (installed) "" else " · MISSING"),
+                        Triple(G.FOLDER, "COVER FROM FILE", ""),
+                        Triple(G.GRID, "SCREENSHOT FROM FILE", ""),
+                        Triple(G.SEARCH, if (Scraper.supported(g)) "SCRAPE ART ONLINE" else "NO ONLINE ART FOR THIS SYSTEM", ""),
+                        Triple(G.HEART, "CLOSE", ""),
+                    )
+                    rows.forEachIndexed { i, (gl, label, value) ->
+                        val sel = i == AppState.menuIdx
+                        ListRow(sel, Modifier.tap(i) { AppState.menuIdx = i; onAct(Act.A) }, height = 30f) { fg ->
+                            Glyph(gl, if (sel) pal.surf else pal.soft, Modifier.size(20.u), shadow = false)
+                            Spacer(Modifier.width(10.u))
+                            Tx(label, 13f, fg, spacing = 1f)
+                            Spacer(Modifier.weight(1f))
+                            if (value.isNotEmpty()) {
+                                Arrow(true, 8f, fg)
+                                Spacer(Modifier.width(6.u))
+                                Tx(value, 11f, fg)
+                                Spacer(Modifier.width(6.u))
+                                Arrow(false, 8f, fg)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

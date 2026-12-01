@@ -1,0 +1,262 @@
+package com.themerchdept.kokoro
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.lang.ref.WeakReference
+
+enum class Act { UP, DOWN, LEFT, RIGHT, A, B, X, Y, L1, R1, L2, R2, START, SELECT }
+
+sealed class Page(val key: String) {
+    data object Home : Page("home")
+    data class Games(val col: String) : Page("games:$col")
+    data object Apps : Page("apps")
+    data object Search : Page("search")
+    data object Config : Page("config")
+    data object Emus : Page("emus")
+    data object Stats : Page("stats")
+    data object Tunes : Page("tunes")
+}
+
+object AppState {
+    val scope = MainScope()
+
+    // ---- lifecycle ----
+    var booted by mutableStateOf(false)
+    var bootStarted = false
+    var hasStorage by mutableStateOf(true)
+    var secondScreen by mutableStateOf(false)
+    var primaryDisplay: Int = 0
+    var secondaryDisplay: Int? = null
+    var activityRef: WeakReference<MainActivity>? = null
+
+    // ---- look ----
+    var palette by mutableStateOf(Palettes.all[0])
+
+    // ---- navigation ----
+    val stack = mutableStateListOf<Page>(Page.Home)
+    val page: Page get() = stack.last()
+    private val cursors = mutableStateMapOf<String, Int>()
+
+    // ---- overlays ----
+    var quick by mutableStateOf(false)
+    var quickIdx by mutableIntStateOf(0)
+    var menuGame by mutableStateOf<Game?>(null)
+    var menuIdx by mutableIntStateOf(0)
+    var launching by mutableStateOf<String?>(null)
+    /** Which loading screen is showing, the game's system code, and a counter that restarts animations. */
+    var loaderKind by mutableIntStateOf(0)
+    var launchSys by mutableStateOf("")
+    var launchSerial by mutableIntStateOf(0)
+    var launchNumber by mutableIntStateOf(0)
+    private var lastLoader = -1
+    var toastText by mutableStateOf<String?>(null)
+    private var toastJob: Job? = null
+    var pendingBadge by mutableStateOf<Badge?>(null)
+    var lastSession by mutableStateOf<Pair<String, Long>?>(null)
+
+    // ---- status bar ----
+    var clock by mutableStateOf("--:--")
+    var battery by mutableIntStateOf(-1)
+    var charging by mutableStateOf(false)
+
+    // ---- search ----
+    var query by mutableStateOf("")
+    var searchZone by mutableIntStateOf(0)
+
+    fun cursor(key: String): Int = cursors[key] ?: 0
+    fun setCursor(key: String, v: Int) { cursors[key] = v }
+
+    fun push(p: Page) {
+        stack.add(p)
+        Sfx.play(Sfx.S.SELECT)
+    }
+
+    fun back(): Boolean {
+        if (stack.size <= 1) return false
+        stack.removeAt(stack.lastIndex)
+        Sfx.play(Sfx.S.BACK)
+        return true
+    }
+
+    fun goHome() {
+        while (stack.size > 1) stack.removeAt(stack.lastIndex)
+        quick = false
+        menuGame = null
+    }
+
+    fun toast(msg: String) {
+        toastText = msg
+        toastJob?.cancel()
+        toastJob = scope.launch {
+            delay(2800)
+            toastText = null
+        }
+    }
+
+    fun error(msg: String) {
+        Sfx.play(Sfx.S.ERROR)
+        toast(msg)
+    }
+
+    /**
+     * Shared cursor movement. Grid when [cols] > 1, list when 1. L1/R1 jump by [pageSize].
+     * Returns true when [a] is a movement action (so B/A etc. fall through).
+     */
+    fun move(key: String, count: Int, cols: Int, a: Act, pageSize: Int = 0): Boolean {
+        val nav = a == Act.UP || a == Act.DOWN || (cols > 1 && (a == Act.LEFT || a == Act.RIGHT)) ||
+            (pageSize > 0 && (a == Act.L1 || a == Act.R1))
+        if (!nav) return false
+        if (count <= 0) return true
+        val i = cursor(key).coerceIn(0, count - 1)
+        val lastRow = (count - 1) / cols
+        val n = when (a) {
+            Act.LEFT -> if (i % cols > 0) i - 1 else i
+            Act.RIGHT -> if (i % cols < cols - 1 && i + 1 < count) i + 1 else i
+            Act.UP -> if (i - cols >= 0) i - cols else i
+            Act.DOWN -> when {
+                i + cols < count -> i + cols
+                i / cols < lastRow -> count - 1
+                else -> i
+            }
+            Act.L1 -> (i - pageSize).coerceAtLeast(0)
+            Act.R1 -> (i + pageSize).coerceAtMost(count - 1)
+            else -> i
+        }
+        if (n != i) {
+            setCursor(key, n)
+            Sfx.play(Sfx.S.NAV)
+        } else if (cursor(key) != i) {
+            setCursor(key, i)
+        }
+        return true
+    }
+
+    fun swapScreens() {
+        Store.update { it.copy(swap = !it.swap) }
+        Sfx.play(Sfx.S.TOGGLE)
+        toast(if (Store.settings.swap) "SCREENS SWAPPED" else "SCREENS RESTORED")
+    }
+
+    fun gameDisplayId(): Int? = when (Store.settings.gameDisplay) {
+        0 -> primaryDisplay
+        1 -> secondaryDisplay ?: primaryDisplay
+        else -> null
+    }
+
+    fun launchGame(g: Game) {
+        if (launching != null) return
+        val fixed = Store.settings.loader
+        loaderKind = if (fixed in Loaders.names.indices) fixed else {
+            var k: Int
+            do { k = Loaders.names.indices.random() } while (k == lastLoader && Loaders.names.size > 1)
+            k
+        }
+        lastLoader = loaderKind
+        launchSys = Systems.byId(g.system)?.code ?: ""
+        launchNumber = (g.id.hashCode() and 0x7fffffff) % 900 + 100
+        launchSerial++
+        launching = g.title
+        Sfx.play(Sfx.S.LAUNCH)
+        Music.pause()
+        scope.launch {
+            delay(Loaders.DURATION_MS)
+            val ctx = activityRef?.get() ?: App.instance
+            val err = Emulators.launch(ctx, g, gameDisplayId())
+            if (err == null) Store.startSession(g) else error(err)
+            delay(250)
+            launching = null
+        }
+    }
+
+    fun launchApp(app: AppEntry) {
+        val ctx = activityRef?.get() ?: App.instance
+        Sfx.play(Sfx.S.SELECT)
+        AppsRepo.launch(ctx, app, null)?.let { error(it) }
+    }
+
+    fun rescan() {
+        val ctx = activityRef?.get() ?: App.instance
+        Art.clear()
+        toast("SCANNING ROMS...")
+        scope.launch {
+            Library.scan(ctx)
+            val err = Library.lastError
+            toast(err ?: "FOUND ${Library.index.games.size} GAMES ON ${Library.index.systems.size} SYSTEMS")
+        }
+    }
+
+    fun pickArt(g: Game, kind: Art.Kind) {
+        activityRef?.get()?.pickArt(g, kind) ?: error("OPEN KOKORO FIRST")
+    }
+
+    fun requestStorage() {
+        activityRef?.get()?.requestStorage()
+    }
+
+    /** Every button press lands here, from either screen. */
+    fun act(a: Act) {
+        if (!booted || launching != null) return
+        pendingBadge?.let {
+            if (a == Act.A || a == Act.B) {
+                pendingBadge = null
+                Sfx.play(Sfx.S.SELECT)
+            }
+            return
+        }
+        if (menuGame != null) { GameMenu.onAct(a); return }
+        if (quick) { QuickMenu.onAct(a); return }
+        if (a == Act.START) {
+            quick = true
+            quickIdx = 0
+            Sfx.play(Sfx.S.SELECT)
+            return
+        }
+        val handled = when (val p = page) {
+            Page.Home -> HomePage.onAct(a)
+            is Page.Games -> GamesPage.onAct(p, a)
+            Page.Apps -> AppsPage.onAct(a)
+            Page.Search -> SearchPage.onAct(a)
+            Page.Config -> ConfigPage.onAct(a)
+            Page.Emus -> EmusPage.onAct(a)
+            Page.Stats -> StatsPage.onAct(a)
+            Page.Tunes -> TunesPage.onAct(a)
+        }
+        if (!handled) {
+            when (a) {
+                Act.B -> back()
+                Act.SELECT -> swapScreens()
+                else -> {}
+            }
+        }
+    }
+}
+
+fun fmtDuration(secs: Long): String {
+    val h = secs / 3600
+    val m = (secs % 3600) / 60
+    return when {
+        h > 0 -> "${h}H ${m}M"
+        m > 0 -> "${m} MIN"
+        else -> "${secs}S"
+    }
+}
+
+fun fmtAgo(ms: Long): String {
+    if (ms <= 0) return "NEVER"
+    val d = (System.currentTimeMillis() - ms) / 1000
+    return when {
+        d < 90 -> "JUST NOW"
+        d < 3600 -> "${d / 60} MIN AGO"
+        d < 86400 -> "${d / 3600}H AGO"
+        d < 86400 * 30 -> "${d / 86400} DAYS AGO"
+        else -> "${d / (86400 * 30)} MONTHS AGO"
+    }
+}

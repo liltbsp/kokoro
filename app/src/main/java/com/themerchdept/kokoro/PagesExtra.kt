@@ -1,0 +1,826 @@
+package com.themerchdept.kokoro
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.sin
+
+// ======================================================================
+// APPS
+// ======================================================================
+object AppsPage {
+    private const val COLS = 4
+    private const val PER = 12
+
+    fun onAct(a: Act): Boolean {
+        val apps = AppsRepo.apps
+        if (AppState.move("apps", apps.size, COLS, a, PER)) return true
+        val app = apps.getOrNull(AppState.cursor("apps")) ?: return false
+        return when (a) {
+            Act.A -> { AppState.launchApp(app); true }
+            Act.X -> { AppsRepo.openInfo(App.instance, app); true }
+            else -> false
+        }
+    }
+
+    @Composable
+    fun Grid() {
+        val pal = LocalPal.current
+        val apps = AppsRepo.apps
+        if (apps.isEmpty()) { Notice(G.GRID, "LOADING APPS", "Reading installed apps..."); return }
+        val idx = AppState.cursor("apps").coerceIn(0, apps.lastIndex)
+        val page = idx / PER
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.u)) {
+                for (r in 0 until 3) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.u)) {
+                    for (c in 0 until COLS) {
+                        val i = page * PER + r * COLS + c
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            apps.getOrNull(i)?.let { app ->
+                                val sel = i == idx
+                                Box(Modifier.fillMaxSize().tap(i) {
+                                    if (AppState.cursor("apps") == i) AppState.launchApp(app) else { AppState.setCursor("apps", i); Sfx.play(Sfx.S.NAV) }
+                                }) {
+                                    Panel(
+                                        Modifier.fillMaxSize().offset(if (sel) (-3).u else 0.u, if (sel) (-3).u else 0.u),
+                                        fill = if (sel) pal.acc else pal.surf, cut = 12f, stroke = if (sel) 2.4f else 1.8f, shadow = if (sel) 7f else 3f,
+                                    ) {
+                                        Column(Modifier.fillMaxSize().padding(8.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                            app.icon?.let { Image(it, null, Modifier.size(46.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(40.u))
+                                            Spacer(Modifier.height(6.u))
+                                            Tx(app.label.uppercase(), 9f, pal.on(if (sel) pal.acc else pal.surf), maxLines = 1, align = TextAlign.Center)
+                                        }
+                                    }
+                                    if (sel) Box(Modifier.matchParentSize().offset((-3).u, (-3).u)) { CursorFrame() }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.u))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Tx("${apps.size} APPS", 9f, pal.ink2, spacing = 1.5f)
+                Spacer(Modifier.weight(1f))
+                PagerChip(page, (apps.size + PER - 1) / PER)
+            }
+        }
+    }
+
+    @Composable
+    fun Show() {
+        val pal = LocalPal.current
+        val app = AppsRepo.apps.getOrNull(AppState.cursor("apps")) ?: run { ShowcaseIdle(); return }
+        Box(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                Panel(Modifier.size(300.u), fill = pal.surf, cut = 26f, stroke = 3f, shadow = 10f, contentAlignment = Alignment.Center) {
+                    app.icon?.let { Image(it, null, Modifier.size(190.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(160.u))
+                }
+                Spacer(Modifier.width(36.u))
+                Column(Modifier.weight(1f)) {
+                    Chip("ANDROID APP", pal.acc, 12f)
+                    Spacer(Modifier.height(14.u))
+                    Tx(app.label.uppercase(), 46f, head = true, maxLines = 2)
+                    Spacer(Modifier.height(8.u))
+                    Tx(app.pkg, 12f, pal.ink2, spacing = 0.5f)
+                    Spacer(Modifier.height(28.u))
+                    Row(horizontalArrangement = Arrangement.spacedBy(18.u)) {
+                        Hint("A", "OPEN")
+                        Hint("X", "APP INFO")
+                    }
+                }
+            }
+            Halftone(16, 6, 14f, 4.5f, Modifier.align(Alignment.BottomEnd))
+        }
+    }
+}
+
+// ======================================================================
+// SEARCH (on-screen keyboard)
+// ======================================================================
+data class Hit(val game: Game?, val app: AppEntry?) {
+    val label: String get() = game?.title ?: app?.label ?: ""
+}
+
+object SearchPage {
+    private const val ROWS_VISIBLE = 5
+
+    /** A key and how many key-widths it spans. */
+    private class Key(val label: String, val w: Float = 1f)
+
+    /** Staggered QWERTY. Each row: left indent (in key widths) + keys. Rows add up to 10 wide. */
+    private val board: List<Pair<Float, List<Key>>> = listOf(
+        0f to "1234567890".map { Key(it.toString()) },
+        0f to "QWERTYUIOP".map { Key(it.toString()) },
+        0.5f to "ASDFGHJKL".map { Key(it.toString()) },
+        1f to ("ZXCVBNM".map { Key(it.toString()) } + Key("DEL", 2f)),
+        0f to listOf(Key("CLEAR", 1.5f), Key("-"), Key("SPACE", 5f), Key("'"), Key("DONE", 1.5f)),
+    )
+
+    private fun center(r: Int, c: Int): Float {
+        val (indent, keys) = board[r]
+        var x = indent
+        for (i in 0 until c) x += keys[i].w
+        return x + keys[c].w / 2f
+    }
+
+    private fun nearest(r: Int, x: Float): Int =
+        board[r].second.indices.minByOrNull { abs(center(r, it) - x) } ?: 0
+
+    private fun kr() = AppState.cursor("kb:r").coerceIn(0, board.lastIndex)
+    private fun kc() = AppState.cursor("kb:c").coerceIn(0, board[kr()].second.lastIndex)
+
+    fun hits(): List<Hit> {
+        val q = AppState.query.trim().lowercase()
+        if (q.isEmpty()) return emptyList()
+        val g = Library.index.games.filter { it.title.lowercase().contains(q) }.take(60).map { Hit(it, null) }
+        val a = AppsRepo.apps.filter { it.label.lowercase().contains(q) }.take(20).map { Hit(null, it) }
+        return g + a
+    }
+
+    fun type(s: String) {
+        if (AppState.query.length < 32) AppState.query += s
+        Sfx.play(Sfx.S.TOGGLE)
+        AppState.setCursor("search:hits", 0)
+    }
+
+    fun del() {
+        if (AppState.query.isNotEmpty()) { AppState.query = AppState.query.dropLast(1); Sfx.play(Sfx.S.BACK) }
+        AppState.setCursor("search:hits", 0)
+    }
+
+    private fun press(k: String) {
+        when (k) {
+            "SPACE" -> type(" ")
+            "DEL" -> del()
+            "CLEAR" -> { AppState.query = ""; Sfx.play(Sfx.S.BACK) }
+            "DONE" -> if (hits().isNotEmpty()) { AppState.searchZone = 1; AppState.setCursor("search:hits", 0); Sfx.play(Sfx.S.SELECT) } else Sfx.play(Sfx.S.ERROR)
+            else -> type(k)
+        }
+    }
+
+    private fun open(h: Hit) {
+        h.game?.let { AppState.launchGame(it) }
+        h.app?.let { AppState.launchApp(it) }
+    }
+
+    fun onAct(a: Act): Boolean {
+        val hits = hits()
+        if (AppState.searchZone == 1 && hits.isNotEmpty()) {
+            val i = AppState.cursor("search:hits").coerceIn(0, hits.lastIndex)
+            when (a) {
+                Act.DOWN -> if (i >= hits.lastIndex) { AppState.searchZone = 0; Sfx.play(Sfx.S.NAV) } else AppState.move("search:hits", hits.size, 1, a)
+                Act.UP -> AppState.move("search:hits", hits.size, 1, a)
+                Act.A -> open(hits[i])
+                Act.X -> del()
+                Act.Y -> type(" ")
+                Act.B -> { AppState.searchZone = 0; Sfx.play(Sfx.S.BACK) }
+                else -> return false
+            }
+            return true
+        }
+        AppState.searchZone = 0
+        val r = kr()
+        val c = kc()
+        when (a) {
+            Act.LEFT -> { if (c > 0) { AppState.setCursor("kb:c", c - 1); Sfx.play(Sfx.S.NAV) }; return true }
+            Act.RIGHT -> { if (c < board[r].second.lastIndex) { AppState.setCursor("kb:c", c + 1); Sfx.play(Sfx.S.NAV) }; return true }
+            Act.UP -> {
+                if (r == 0) {
+                    if (hits.isNotEmpty()) {
+                        AppState.searchZone = 1
+                        AppState.setCursor("search:hits", hits.lastIndex.coerceAtMost(ROWS_VISIBLE - 1))
+                        Sfx.play(Sfx.S.NAV)
+                    }
+                } else {
+                    AppState.setCursor("kb:c", nearest(r - 1, center(r, c))); AppState.setCursor("kb:r", r - 1); Sfx.play(Sfx.S.NAV)
+                }
+                return true
+            }
+            Act.DOWN -> {
+                if (r < board.lastIndex) {
+                    AppState.setCursor("kb:c", nearest(r + 1, center(r, c))); AppState.setCursor("kb:r", r + 1); Sfx.play(Sfx.S.NAV)
+                }
+                return true
+            }
+            else -> {}
+        }
+        return when (a) {
+            Act.A -> { press(board[r].second[c].label); true }
+            Act.X -> { del(); true }
+            Act.Y -> { type(" "); true }
+            Act.R1 -> { if (hits.isNotEmpty()) { AppState.searchZone = 1; Sfx.play(Sfx.S.NAV) }; true }
+            Act.B -> if (AppState.query.isNotEmpty()) { del(); true } else false
+            else -> false
+        }
+    }
+
+    @Composable
+    fun Grid() {
+        val pal = LocalPal.current
+        val hits = hits()
+        val hi = AppState.cursor("search:hits").coerceIn(0, (hits.size - 1).coerceAtLeast(0))
+        val start = (hi / ROWS_VISIBLE) * ROWS_VISIBLE
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.u)) {
+            Panel(Modifier.fillMaxWidth().height(34.u), fill = pal.surf, shadow = 3f, shape = Pill) {
+                Row(Modifier.fillMaxSize().padding(horizontal = 14.u), verticalAlignment = Alignment.CenterVertically) {
+                    Glyph(G.SEARCH, pal.soft, Modifier.size(18.u), shadow = false)
+                    Spacer(Modifier.width(8.u))
+                    Tx(if (AppState.query.isEmpty()) "TYPE A NAME..." else AppState.query + "_", 15f, if (AppState.query.isEmpty()) pal.ink2 else pal.ink, head = true)
+                    Spacer(Modifier.weight(1f))
+                    Tx("${hits.size} FOUND", 9f, pal.ink2, spacing = 1f)
+                }
+            }
+            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.u)) {
+                for (r in 0 until ROWS_VISIBLE) {
+                    val i = start + r
+                    val h = hits.getOrNull(i)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        if (h != null) {
+                            val sel = AppState.searchZone == 1 && i == hi
+                            ListRow(sel, Modifier.tap(i) { AppState.searchZone = 1; AppState.setCursor("search:hits", i); open(h) }, height = 26f) { fg ->
+                                Tx(h.game?.let { Systems.byId(it.system)?.code } ?: "APP", 9f, fg, head = true, modifier = Modifier.width(34.u))
+                                Tx(h.label, 12f, fg, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+            // keyboard
+            val cr = kr()
+            val cc = kc()
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.u)) {
+                board.forEachIndexed { r, (indent, keys) ->
+                    Row(Modifier.fillMaxWidth().height(30.u), horizontalArrangement = Arrangement.spacedBy(5.u)) {
+                        if (indent > 0f) Spacer(Modifier.weight(indent))
+                        keys.forEachIndexed { c, key ->
+                            val sel = AppState.searchZone == 0 && r == cr && c == cc
+                            val wide = key.label.length > 1
+                            val fill = if (sel) pal.acc else if (wide) pal.soft else pal.surf
+                            Panel(
+                                Modifier.weight(key.w).fillMaxHeight().offset(if (sel) (-2).u else 0.u, if (sel) (-2).u else 0.u)
+                                    .tap(r * 100 + c) { AppState.searchZone = 0; AppState.setCursor("kb:r", r); AppState.setCursor("kb:c", c); press(key.label) },
+                                fill = fill, stroke = 1.6f, shadow = if (sel) 4f else 2f, contentAlignment = Alignment.Center,
+                                shape = RoundedCornerShape(9.u),
+                            ) { Tx(key.label, if (wide) 9f else 13f, pal.on(fill), head = true) }
+                        }
+                        val used = indent + keys.sumOf { it.w.toDouble() }.toFloat()
+                        if (used < 10f) Spacer(Modifier.weight(10f - used))
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun Show() {
+        val pal = LocalPal.current
+        val hits = hits()
+        val h = if (AppState.searchZone == 1) hits.getOrNull(AppState.cursor("search:hits")) else hits.firstOrNull()
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Chip("SEARCH", pal.acc, 12f, head = true)
+                Spacer(Modifier.height(16.u))
+                Panel(Modifier.fillMaxWidth(), fill = pal.surf, cut = 18f, stroke = 3f, shadow = 9f) {
+                    Tx(if (AppState.query.isEmpty()) "_" else AppState.query + "_", 64f, head = true, modifier = Modifier.padding(horizontal = 24.u, vertical = 14.u))
+                }
+                Spacer(Modifier.height(18.u))
+                Tx(if (AppState.query.isEmpty()) "START TYPING ON THE BOTTOM SCREEN" else "${hits.size} RESULTS", 13f, pal.ink2, spacing = 2f)
+                Spacer(Modifier.height(18.u))
+                if (h != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (h.game != null) {
+                            val art = rememberArt(h.game, Art.Kind.COVER)
+                            ArtOrPlaceholder(art, Systems.byId(h.game.system)?.code ?: "", h.game.title, Modifier.size(150.u), fit = art != null)
+                        } else {
+                            Panel(Modifier.size(150.u), fill = pal.surf, cut = 16f, shadow = 7f, contentAlignment = Alignment.Center) {
+                                h.app?.icon?.let { Image(it, null, Modifier.size(100.u)) }
+                            }
+                        }
+                        Spacer(Modifier.width(24.u))
+                        Column {
+                            Chip(if (h.game != null) "TOP MATCH · GAME" else "TOP MATCH · APP", pal.soft, 10f)
+                            Spacer(Modifier.height(8.u))
+                            Tx(h.label.uppercase(), 28f, head = true, maxLines = 2)
+                            Spacer(Modifier.height(8.u))
+                            Hint("A", if (h.game != null) "PLAY" else "OPEN")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ======================================================================
+// SETTINGS
+// ======================================================================
+object ConfigPage {
+    private class Opt(
+        val label: String,
+        val desc: String,
+        val value: () -> String,
+        val change: ((Int) -> Unit)? = null,
+        val press: (() -> Unit)? = null,
+    )
+
+    private val rows: List<Opt> by lazy {
+        listOf(
+            Opt("THEME", "Every colour theme from the Flat Y2K kit. Changes both screens instantly.",
+                { AppState.palette.theme }, change = { d ->
+                    val all = Palettes.all
+                    val next = all[(all.indexOf(AppState.palette) + d).mod(all.size)]
+                    AppState.palette = next
+                    Store.update { it.copy(palette = next.id) }
+                }),
+            Opt("SWAP SCREENS", "Put the menu on the other screen. SELECT does this from anywhere.",
+                { if (Store.settings.swap) "ON" else "OFF" }, change = { AppState.swapScreens() }),
+            Opt("GAMES OPEN ON", "Which screen emulators and apps start on. MAIN is the screen this launcher's home lives on.",
+                { listOf("MAIN SCREEN", "SECOND SCREEN", "LET ANDROID DECIDE")[Store.settings.gameDisplay.coerceIn(0, 2)] },
+                change = { d -> Store.update { it.copy(gameDisplay = (it.gameDisplay + d).mod(3)) } }),
+            Opt("BUTTON LAYOUT", "Swap confirm/back if your face buttons are set to Nintendo style.",
+                { if (Store.settings.nintendo) "B = CONFIRM" else "A = CONFIRM" },
+                change = { Store.update { it.copy(nintendo = !it.nintendo) } }),
+            Opt("LOADING SCREEN", "Which loading screen plays when a game starts. RANDOM picks a new one every launch.",
+                { if (Store.settings.loader in Loaders.names.indices) Loaders.names[Store.settings.loader] else "RANDOM" },
+                change = { d -> Store.update { it.copy(loader = ((it.loader + 1 + d).mod(Loaders.names.size + 1)) - 1) } }),
+            Opt("AMBIENT MOTION", "Little shooting stars, sparkles and orbits drifting around the edges.",
+                { if (Store.settings.ambient) "ON" else "OFF" }, change = { Store.update { it.copy(ambient = !it.ambient) } }),
+            Opt("SCRAPE MISSING ART", "Download box art, screenshots and title screens from the libretro thumbnail database for every game without a cover. Press again to stop.",
+                { if (Scraper.running) "${Scraper.done}/${Scraper.total}" else "" }, press = { Scraper.scrapeMissing() }),
+            Opt("UI SOUNDS", "Bleeps and bloops on every move.",
+                { if (Store.settings.sounds) "ON" else "OFF" }, change = { Store.update { it.copy(sounds = !it.sounds) } }),
+            Opt("LAUNCHER MUSIC", "Shuffle your music folder while you browse. Pauses when a game starts.",
+                { if (Store.settings.bgm) "ON" else "OFF" }, change = {
+                    Store.update { it.copy(bgm = !it.bgm) }
+                    if (Store.settings.bgm) { Music.shuffle = true; if (!Music.playing) Music.next() } else Music.pause()
+                }),
+            Opt("ROM FOLDER", "Where your system folders live (snes/, gba/, psx/...). Left/right cycles folders found on internal storage and SD cards.",
+                { Store.settings.romsRoot.removePrefix("/storage/emulated/0").ifEmpty { "/" } },
+                change = { d ->
+                    val list = (Store.romCandidates() + Store.settings.romsRoot).distinct()
+                    val next = list[(list.indexOf(Store.settings.romsRoot) + d).mod(list.size)]
+                    Store.update { it.copy(romsRoot = next) }
+                }, press = { AppState.rescan() }),
+            Opt("EMULATORS", "Pick the emulator for each system.", { "" }, press = { AppState.push(Page.Emus) }),
+            Opt("RESCAN LIBRARY", "Look for new games and art.", { "" }, press = { AppState.rescan() }),
+            Opt("FILE ACCESS", "Needed to read ROMs and music anywhere on the device.",
+                { if (AppState.hasStorage) "GRANTED" else "NEEDED" }, press = { AppState.requestStorage() }),
+            Opt("SET AS HOME SCREEN", "Make Kokoro what the home button opens.", { "" },
+                press = { AppState.activityRef?.get()?.openHomeSettings() }),
+            Opt("ABOUT", "Kokoro · a Flat Y2K launcher built for the AYN Thor and other dual-screen handhelds.",
+                { "V0.2 · ${Library.index.games.size} GAMES" }),
+        )
+    }
+
+    fun onAct(a: Act): Boolean {
+        if (AppState.move("config", rows.size, 1, a)) return true
+        val r = rows[AppState.cursor("config").coerceIn(0, rows.lastIndex)]
+        return when (a) {
+            Act.LEFT -> { r.change?.let { it(-1); Sfx.play(Sfx.S.TOGGLE) }; true }
+            Act.RIGHT -> { r.change?.let { it(1); Sfx.play(Sfx.S.TOGGLE) }; true }
+            Act.A -> {
+                when {
+                    r.press != null -> { r.press.invoke() }
+                    r.change != null -> { r.change.invoke(1); Sfx.play(Sfx.S.TOGGLE) }
+                }
+                true
+            }
+            else -> false
+        }
+    }
+
+    @Composable
+    fun Grid() {
+        val idx = AppState.cursor("config").coerceIn(0, rows.lastIndex)
+        val per = 11
+        val page = idx / per
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.u)) {
+            for (r in 0 until per) {
+                val i = page * per + r
+                val opt = rows.getOrNull(i)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (opt != null) ListRow(i == idx, Modifier.tap(i) { AppState.setCursor("config", i); onAct(Act.A) }, height = 30f) { fg ->
+                        Tx(opt.label, 12f, fg, spacing = 1f, modifier = Modifier.weight(1f))
+                        val v = opt.value()
+                        if (opt.change != null) {
+                            Arrow(true, 8f, fg); Spacer(Modifier.width(6.u))
+                            Tx(v, 11f, fg, head = true)
+                            Spacer(Modifier.width(6.u)); Arrow(false, 8f, fg)
+                        } else if (v.isNotEmpty()) Tx(v, 11f, fg, head = true)
+                        else Tx(">", 13f, fg, head = true)
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                PagerChip(page, (rows.size + per - 1) / per)
+            }
+        }
+    }
+
+    @Composable
+    fun Show() {
+        val pal = LocalPal.current
+        val r = rows[AppState.cursor("config").coerceIn(0, rows.lastIndex)]
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Chip("SETTINGS", pal.acc, 12f, head = true)
+                Spacer(Modifier.height(18.u))
+                Tx(r.label, 48f, head = true)
+                Spacer(Modifier.height(8.u))
+                Tx(r.desc, 14f, pal.ink2, maxLines = 3)
+                Spacer(Modifier.height(20.u))
+                val v = r.value()
+                if (v.isNotEmpty()) Panel(fill = pal.surf, cut = 12f, shadow = 6f) {
+                    Tx(v, 26f, head = true, modifier = Modifier.padding(horizontal = 18.u, vertical = 10.u))
+                }
+                Spacer(Modifier.weight(1f))
+                Tx("THEMES", 10f, pal.ink2, spacing = 2f)
+                Spacer(Modifier.height(8.u))
+                Row(horizontalArrangement = Arrangement.spacedBy(14.u)) {
+                    Palettes.all.forEach { p ->
+                        val cur = p.id == pal.id
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Panel(Modifier.offset(if (cur) (-3).u else 0.u, if (cur) (-3).u else 0.u), fill = p.field, cut = 8f, stroke = if (cur) 2.6f else 1.6f, shadow = if (cur) 6f else 3f) {
+                                Row(Modifier.padding(6.u), horizontalArrangement = Arrangement.spacedBy(3.u)) {
+                                    listOf(p.surf, p.acc, p.soft, p.ink).forEach { c ->
+                                        Box(Modifier.size(12.u).background(c))
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(6.u))
+                            Tx(p.theme, 9f, if (cur) pal.ink else pal.ink2, head = true)
+                        }
+                    }
+                }
+            }
+            Target(110f, Modifier.align(Alignment.TopEnd).offset(10.u, (-6).u))
+        }
+    }
+}
+
+// ======================================================================
+// EMULATORS (per system)
+// ======================================================================
+object EmusPage {
+    private const val PER = 10
+
+    private fun systems(): List<GameSystem> = Library.index.systems.ifEmpty { Systems.all }
+
+    fun onAct(a: Act): Boolean {
+        val list = systems()
+        if (AppState.move("emus", list.size, 1, a, PER)) return true
+        val s = list.getOrNull(AppState.cursor("emus")) ?: return false
+        val dir = when (a) { Act.LEFT -> -1; Act.RIGHT, Act.A -> 1; else -> 0 }
+        if (dir == 0) return false
+        if (s.emus.size < 2) { Sfx.play(Sfx.S.ERROR); AppState.toast("ONLY ONE OPTION FOR ${s.code}"); return true }
+        val cur = s.emus.indexOf(Emulators.chosenFor(s)).coerceAtLeast(0)
+        val next = s.emus[(cur + dir).mod(s.emus.size)]
+        Store.update { it.copy(emuFor = it.emuFor + (s.id to next)) }
+        Sfx.play(Sfx.S.TOGGLE)
+        return true
+    }
+
+    @Composable
+    fun Grid() {
+        val pal = LocalPal.current
+        val list = systems()
+        val idx = AppState.cursor("emus").coerceIn(0, list.lastIndex)
+        val page = idx / PER
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.u)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Chip("EMULATORS", pal.acc, 11f, head = true)
+                Spacer(Modifier.weight(1f))
+                PagerChip(page, (list.size + PER - 1) / PER)
+            }
+            for (r in 0 until PER) {
+                val i = page * PER + r
+                val s = list.getOrNull(i)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (s != null) {
+                        val emu = Emulators.byId(Emulators.chosenFor(s))
+                        val ok = emu?.let { Emulators.installedPackage(App.instance, it) != null } ?: false
+                        ListRow(i == idx, Modifier.tap(i) { AppState.setCursor("emus", i) }, height = 32f) { fg ->
+                            Tx(s.code, 11f, fg, head = true, modifier = Modifier.width(44.u))
+                            Tx(s.name, 10f, fg, modifier = Modifier.weight(1f))
+                            if (s.emus.size > 1) { Arrow(true, 7f, fg); Spacer(Modifier.width(4.u)) }
+                            Tx(emu?.name ?: "-", 10f, fg, head = true)
+                            if (s.emus.size > 1) { Spacer(Modifier.width(4.u)); Arrow(false, 7f, fg) }
+                            Spacer(Modifier.width(8.u))
+                            Box(Modifier.size(10.u).flat(if (ok) pal.soft else pal.ink, pal.ink, androidx.compose.foundation.shape.CircleShape, 1.2f.u, 0.u))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun Show() {
+        val pal = LocalPal.current
+        val list = systems()
+        val s = list.getOrNull(AppState.cursor("emus")) ?: run { ShowcaseIdle(); return }
+        val emu = Emulators.byId(Emulators.chosenFor(s))
+        val pkg = emu?.let { Emulators.installedPackage(App.instance, it) }
+        Row(Modifier.fillMaxSize()) {
+            Panel(Modifier.fillMaxHeight().aspectRatio(0.9f).padding(top = 10.u, bottom = 40.u, end = 26.u), fill = pal.acc, cut = 26f, stroke = 3f, shadow = 10f, contentAlignment = Alignment.Center) {
+                Tx(s.code, if (s.code.length > 3) 74f else 96f, pal.on(pal.acc), head = true)
+            }
+            Column(Modifier.weight(1f).padding(top = 14.u)) {
+                Chip("${s.maker} · ${s.year}", pal.surf, 11f)
+                Spacer(Modifier.height(12.u))
+                Tx(s.name, 34f, head = true, maxLines = 2)
+                Spacer(Modifier.height(20.u))
+                Tx("EMULATOR", 10f, pal.ink2, spacing = 2f)
+                Spacer(Modifier.height(4.u))
+                Tx(emu?.name ?: "NONE", 30f, head = true)
+                Spacer(Modifier.height(8.u))
+                Chip(if (pkg != null) "INSTALLED · $pkg" else "NOT INSTALLED", if (pkg != null) pal.soft else pal.ink, 10f)
+                if (emu?.mode == LaunchMode.RETROARCH) {
+                    Spacer(Modifier.height(8.u))
+                    Tx("CORE · ${s.core ?: "NONE"}_libretro_android.so", 11f, pal.ink2)
+                }
+                Spacer(Modifier.height(16.u))
+                Tx("OPTIONS: " + s.emus.mapNotNull { Emulators.byId(it)?.name }.joinToString("  /  "), 11f, pal.ink2, maxLines = 2)
+                Spacer(Modifier.height(4.u))
+                Tx("FOLDERS: " + s.folders.joinToString(", ") + "    FILES: " + s.exts.sorted().joinToString(" "), 10f, pal.ink2, maxLines = 3)
+            }
+        }
+    }
+}
+
+// ======================================================================
+// STATS & BADGES
+// ======================================================================
+object StatsPage {
+    private const val COLS = 4
+
+    fun onAct(a: Act): Boolean = AppState.move("stats", Store.badges.size, COLS, a)
+
+    @Composable
+    fun Grid() {
+        val pal = LocalPal.current
+        val idx = AppState.cursor("stats").coerceIn(0, Store.badges.lastIndex)
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.u)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Chip("BADGES", pal.acc, 11f, head = true)
+                Spacer(Modifier.width(8.u))
+                Tx("${Store.unlocked.size} / ${Store.badges.size} UNLOCKED", 10f, pal.ink2, spacing = 1f)
+            }
+            val rows = (Store.badges.size + COLS - 1) / COLS
+            for (r in 0 until rows) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.u)) {
+                for (c in 0 until COLS) {
+                    val i = r * COLS + c
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        Store.badges.getOrNull(i)?.let { b ->
+                            val got = b.id in Store.unlocked
+                            val sel = i == idx
+                            val fill = if (!got) pal.field else if (sel) pal.acc else pal.surf
+                            Box(Modifier.fillMaxSize().tap(i) { AppState.setCursor("stats", i) }) {
+                                Panel(Modifier.fillMaxSize().offset(if (sel) (-3).u else 0.u, if (sel) (-3).u else 0.u),
+                                    fill = fill, cut = 12f, stroke = if (sel) 2.4f else 1.6f, shadow = if (got) (if (sel) 7f else 3f) else 0f) {
+                                    Column(Modifier.fillMaxSize().padding(6.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                        Glyph(if (got) G.TROPHY else G.STAR, if (got) (if (sel) pal.soft else pal.acc) else pal.field, Modifier.size(36.u), shadow = got)
+                                        Spacer(Modifier.height(4.u))
+                                        Tx(if (got) b.title else "???", 9f, pal.on(fill), head = true)
+                                    }
+                                }
+                                if (sel) Box(Modifier.matchParentSize().offset((-3).u, (-3).u)) { CursorFrame() }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun Show() {
+        val pal = LocalPal.current
+        val b = Store.badges[AppState.cursor("stats").coerceIn(0, Store.badges.lastIndex)]
+        val top = Library.mostPlayed().take(5)
+        val maxSecs = top.maxOfOrNull { Store.stat(it.id).seconds }?.coerceAtLeast(1) ?: 1
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                Chip("STATS", pal.acc, 12f, head = true)
+                Spacer(Modifier.height(14.u))
+                Tx("TOTAL PLAY TIME", 10f, pal.ink2, spacing = 2f)
+                Tx(fmtDuration(Store.totalSeconds), 64f, head = true)
+                Spacer(Modifier.height(10.u))
+                Row(horizontalArrangement = Arrangement.spacedBy(26.u)) {
+                    GamesPage.StatBlock("SESSIONS", "${Store.totalPlays}")
+                    GamesPage.StatBlock("GAMES", "${Store.stats.count { it.value.plays > 0 }}")
+                    GamesPage.StatBlock("FAVES", "${Store.favorites.size}")
+                    GamesPage.StatBlock("BADGES", "${Store.unlocked.size}/${Store.badges.size}")
+                }
+                Spacer(Modifier.height(20.u))
+                Tx("MOST PLAYED", 10f, pal.ink2, spacing = 2f)
+                Spacer(Modifier.height(8.u))
+                if (top.isEmpty()) Tx("PLAY SOMETHING TO FILL THIS UP", 12f, pal.ink2)
+                top.forEachIndexed { i, g ->
+                    val secs = Store.stat(g.id).seconds
+                    Row(Modifier.padding(vertical = 3.u), verticalAlignment = Alignment.CenterVertically) {
+                        Tx("${i + 1}", 14f, head = true, modifier = Modifier.width(22.u))
+                        Tx(g.title.uppercase(), 11f, modifier = Modifier.width(220.u))
+                        Box(Modifier.width((180f * secs / maxSecs + 6f).u).height(14.u).flat(if (i == 0) pal.acc else pal.soft, pal.ink, Pill, 1.4f.u, 3.u))
+                        Spacer(Modifier.width(10.u))
+                        Tx(fmtDuration(secs), 10f, pal.ink2)
+                    }
+                }
+            }
+            Spacer(Modifier.width(20.u))
+            val got = b.id in Store.unlocked
+            Panel(Modifier.width(260.u).fillMaxHeight().padding(bottom = 20.u), fill = if (got) pal.surf else pal.field, cut = 22f, stroke = 2.6f, shadow = 9f) {
+                Column(Modifier.fillMaxSize().padding(18.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Glyph(G.TROPHY, if (got) pal.acc else pal.field, Modifier.size(130.u), shadow = got)
+                    Spacer(Modifier.height(14.u))
+                    Tx(if (got) b.title else "LOCKED", 26f, head = true, align = TextAlign.Center)
+                    Spacer(Modifier.height(6.u))
+                    Tx(b.desc, 12f, pal.ink2, maxLines = 3, align = TextAlign.Center)
+                    Spacer(Modifier.height(10.u))
+                    Store.unlocked[b.id]?.let { Chip("EARNED " + fmtAgo(it), pal.soft, 10f) }
+                }
+            }
+        }
+    }
+}
+
+// ======================================================================
+// MUSIC
+// ======================================================================
+object TunesPage {
+    private const val PER = 10
+
+    fun onAct(a: Act): Boolean {
+        val n = Music.tracks.size
+        if (AppState.move("tunes", n, 1, a)) return true
+        return when (a) {
+            Act.A -> {
+                val i = AppState.cursor("tunes")
+                if (i == Music.current) Music.toggle() else Music.play(i)
+                Sfx.play(Sfx.S.SELECT); true
+            }
+            Act.L1, Act.LEFT -> { Music.prev(); AppState.setCursor("tunes", Music.current.coerceAtLeast(0)); true }
+            Act.R1, Act.RIGHT -> { Music.next(); AppState.setCursor("tunes", Music.current.coerceAtLeast(0)); true }
+            Act.Y -> { Music.shuffle = !Music.shuffle; Sfx.play(Sfx.S.TOGGLE); AppState.toast(if (Music.shuffle) "SHUFFLE ON" else "SHUFFLE OFF"); true }
+            Act.X -> {
+                AppState.toast("RESCANNING MUSIC...")
+                AppState.scope.launch {
+                    Music.scan()
+                    AppState.toast("${Music.tracks.size} TRACKS")
+                }
+                true
+            }
+            else -> false
+        }
+    }
+
+    @Composable
+    fun Grid() {
+        val pal = LocalPal.current
+        val tracks = Music.tracks
+        if (tracks.isEmpty()) {
+            Notice(G.NOTE, "NO MUSIC FOUND", "Put mp3/ogg/flac files in Kokoro/music or Music on your storage, then press X.", "X" to "RESCAN")
+            return
+        }
+        val idx = AppState.cursor("tunes").coerceIn(0, tracks.lastIndex)
+        val page = idx / PER
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.u)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Chip("JUKEBOX", pal.acc, 11f, head = true)
+                Spacer(Modifier.width(8.u))
+                Tx("${tracks.size} TRACKS" + if (Music.shuffle) " · SHUFFLE" else "", 10f, pal.ink2, spacing = 1f)
+                Spacer(Modifier.weight(1f))
+                PagerChip(page, (tracks.size + PER - 1) / PER)
+            }
+            for (r in 0 until PER) {
+                val i = page * PER + r
+                val f = tracks.getOrNull(i)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (f != null) {
+                        ListRow(i == idx, Modifier.tap(i) { AppState.setCursor("tunes", i); Music.play(i) }, height = 32f) { fg ->
+                            if (i == Music.current) Glyph(G.NOTE, if (i == idx) pal.surf else pal.acc, Modifier.size(14.u), shadow = false)
+                            else Tx("%02d".format(i + 1), 9f, fg)
+                            Spacer(Modifier.width(10.u))
+                            Tx(f.nameWithoutExtension, 12f, fg, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun Show() {
+        val pal = LocalPal.current
+        var prog by remember { mutableFloatStateOf(0f) }
+        var pos by remember { mutableStateOf("00:00 / 00:00") }
+        LaunchedEffect(Unit) {
+            while (true) {
+                prog = Music.progress()
+                pos = Music.positionText()
+                delay(400)
+            }
+        }
+        val tr = rememberInfiniteTransition(label = "eq")
+        val t by tr.animateFloat(0f, 6.283f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "eqT")
+        val track = Music.currentTrack
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            // cassette
+            Panel(Modifier.width(360.u).height(240.u), fill = pal.acc, cut = 22f, stroke = 3f, shadow = 10f) {
+                Column(Modifier.fillMaxSize().padding(18.u)) {
+                    Panel(Modifier.fillMaxWidth().height(70.u), fill = pal.surf, cut = 10f, shadow = 0f) {
+                        Column(Modifier.padding(horizontal = 12.u, vertical = 8.u)) {
+                            Tx("SIDE A · KOKORO MIX", 9f, pal.ink2, spacing = 1.5f)
+                            Tx((track?.nameWithoutExtension ?: "NO TRACK").uppercase(), 17f, head = true)
+                        }
+                    }
+                    Spacer(Modifier.height(14.u))
+                    Row(Modifier.fillMaxWidth().height(72.u).background(pal.ink).padding(horizontal = 30.u), verticalAlignment = Alignment.CenterVertically) {
+                        Reel(if (Music.playing) t else 0f)
+                        Spacer(Modifier.weight(1f))
+                        Reel(if (Music.playing) t else 0f)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Barcode(120f, 14f, 21)
+                }
+            }
+            Spacer(Modifier.width(34.u))
+            Column(Modifier.weight(1f)) {
+                Chip(if (Music.playing) "NOW PLAYING" else "PAUSED", if (Music.playing) pal.acc else pal.surf, 12f, head = true)
+                Spacer(Modifier.height(12.u))
+                Tx((track?.nameWithoutExtension ?: "PICK A TRACK").uppercase(), 34f, head = true, maxLines = 2)
+                Spacer(Modifier.height(18.u))
+                // equalizer
+                Row(Modifier.height(60.u), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.u)) {
+                    repeat(22) { i ->
+                        val h = if (Music.playing) 0.25f + 0.75f * abs(sin(t * 1.3f + i * 0.7f) * sin(t * 0.6f + i * 0.31f)) else 0.12f
+                        Box(Modifier.width(8.u).height((60f * h).u).background(if (i < 14) pal.acc else pal.soft))
+                    }
+                }
+                Spacer(Modifier.height(12.u))
+                Box(Modifier.fillMaxWidth().height(14.u).flat(pal.surf, pal.ink, Pill, 1.6f.u, 3.u)) {
+                    Box(Modifier.fillMaxWidth(prog.coerceIn(0.04f, 1f)).fillMaxHeight().padding(2.u).flat(pal.acc, pal.acc, Pill, 0.u, 0.u))
+                }
+                Spacer(Modifier.height(6.u))
+                Tx(pos, 12f, pal.ink2, head = true)
+                Spacer(Modifier.height(16.u))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.u)) {
+                    Hint("A", if (Music.playing) "PAUSE" else "PLAY")
+                    Hint("L", "PREV")
+                    Hint("R", "NEXT")
+                    Hint("Y", if (Music.shuffle) "SHUFFLE ON" else "SHUFFLE OFF")
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Reel(angle: Float) {
+        val pal = LocalPal.current
+        androidx.compose.foundation.Canvas(Modifier.size(52.u)) {
+            val r = size.minDimension / 2
+            val c = androidx.compose.ui.geometry.Offset(r, r)
+            drawCircle(pal.surf, r, c)
+            for (k in 0 until 6) {
+                val a = angle + k * 1.0472f
+                drawCircle(pal.ink, r * 0.12f, androidx.compose.ui.geometry.Offset(c.x + r * 0.55f * kotlin.math.cos(a), c.y + r * 0.55f * kotlin.math.sin(a)))
+            }
+            drawCircle(pal.ink, r * 0.2f, c)
+        }
+    }
+}

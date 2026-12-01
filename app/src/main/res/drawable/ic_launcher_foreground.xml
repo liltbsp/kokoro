@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kokoro mark: flat vector heart with a keyline and hard shadow, on the 108dp adaptive canvas -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- hard shadow -->
+    <path android:fillColor="#3A1A2A"
+        android:pathData="M57.5,79 C21.7,53.3 39.6,25.3 57.5,43.2 C75.4,25.3 93.3,53.3 57.5,79 Z" />
+    <!-- heart -->
+    <path android:fillColor="#D6337A" android:strokeColor="#3A1A2A" android:strokeWidth="2.4"
+        android:strokeLineJoin="round"
+        android:pathData="M54,75.5 C18.2,49.8 36.1,21.8 54,39.7 C71.9,21.8 89.8,49.8 54,75.5 Z" />
+    <!-- highlight -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFE9F1" android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M37.5,43.5 Q39.5,37.5 45.5,36.5" />
+</vector>

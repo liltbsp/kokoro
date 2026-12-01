@@ -1,0 +1,208 @@
+package com.themerchdept.kokoro
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Environment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.Calendar
+
+data class Settings(
+    val palette: String = "pink",
+    /** false: menu on the secondary display (bottom), showcase on the primary (top). */
+    val swap: Boolean = false,
+    /** Where games open: 0 primary display, 1 secondary display, 2 let Android decide. */
+    val gameDisplay: Int = 0,
+    /** Nintendo layout swaps confirm/back (A/B) and X/Y. */
+    val nintendo: Boolean = false,
+    val sounds: Boolean = true,
+    val bgm: Boolean = false,
+    val romsRoot: String = "",
+    val emuFor: Map<String, String> = emptyMap(),
+    /** -1 = random every launch, otherwise a fixed loading screen index. */
+    val loader: Int = -1,
+    /** Small moving elements in the negative space. */
+    val ambient: Boolean = true,
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("palette", palette); put("swap", swap); put("gameDisplay", gameDisplay)
+        put("nintendo", nintendo); put("sounds", sounds); put("bgm", bgm); put("romsRoot", romsRoot)
+        put("loader", loader); put("ambient", ambient)
+        put("emuFor", JSONObject().apply { emuFor.forEach { (k, v) -> put(k, v) } })
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject): Settings {
+            val emu = HashMap<String, String>()
+            o.optJSONObject("emuFor")?.let { e -> e.keys().forEach { k -> emu[k] = e.optString(k) } }
+            return Settings(
+                palette = o.optString("palette", "pink"),
+                swap = o.optBoolean("swap", false),
+                gameDisplay = o.optInt("gameDisplay", 0),
+                nintendo = o.optBoolean("nintendo", false),
+                sounds = o.optBoolean("sounds", true),
+                bgm = o.optBoolean("bgm", false),
+                romsRoot = o.optString("romsRoot", ""),
+                emuFor = emu,
+                loader = o.optInt("loader", -1),
+                ambient = o.optBoolean("ambient", true),
+            )
+        }
+    }
+}
+
+data class GameStat(val plays: Int = 0, val seconds: Long = 0, val last: Long = 0, val longest: Long = 0)
+
+data class Badge(val id: String, val title: String, val desc: String)
+
+object Store {
+    private lateinit var prefs: SharedPreferences
+
+    var settings by mutableStateOf(Settings())
+        private set
+    var favorites by mutableStateOf<Set<String>>(emptySet())
+        private set
+    var stats by mutableStateOf<Map<String, GameStat>>(emptyMap())
+        private set
+    var unlocked by mutableStateOf<Map<String, Long>>(emptyMap())
+        private set
+    private var flags: Set<String> = emptySet()
+
+    fun init(ctx: Context) {
+        prefs = ctx.getSharedPreferences("kokoro", Context.MODE_PRIVATE)
+        settings = runCatching { Settings.fromJson(JSONObject(prefs.getString("settings", "{}")!!)) }.getOrDefault(Settings())
+        if (settings.romsRoot.isEmpty()) settings = settings.copy(romsRoot = romCandidates().firstOrNull() ?: defaultRoms())
+        favorites = runCatching { JSONArray(prefs.getString("favorites", "[]")).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } }.getOrDefault(emptySet())
+        stats = runCatching {
+            val o = JSONObject(prefs.getString("stats", "{}")!!)
+            buildMap {
+                o.keys().forEach { k ->
+                    val s = o.getJSONObject(k)
+                    put(k, GameStat(s.optInt("p"), s.optLong("s"), s.optLong("l"), s.optLong("x")))
+                }
+            }
+        }.getOrDefault(emptyMap())
+        unlocked = runCatching {
+            val o = JSONObject(prefs.getString("badges", "{}")!!)
+            buildMap { o.keys().forEach { put(it, o.getLong(it)) } }
+        }.getOrDefault(emptyMap())
+        flags = prefs.getStringSet("flags", emptySet())?.toSet() ?: emptySet()
+        unlock("boot")
+    }
+
+    // ---------------- settings ----------------
+    fun update(f: (Settings) -> Settings) {
+        settings = f(settings)
+        prefs.edit().putString("settings", settings.toJson().toString()).apply()
+    }
+
+    fun defaultRoms(): String = File(Environment.getExternalStorageDirectory(), "ROMs").absolutePath
+
+    /** ROM folders found on internal storage and SD cards. */
+    fun romCandidates(): List<String> {
+        val names = listOf("ROMs", "Roms", "roms", "ROMS", "Emulation/roms")
+        val roots = buildList {
+            add(Environment.getExternalStorageDirectory())
+            File("/storage").listFiles()?.filter { it.isDirectory && it.name != "emulated" && it.name != "self" }?.let { addAll(it) }
+        }
+        val out = LinkedHashSet<String>()
+        roots.forEach { r -> names.forEach { n -> File(r, n).takeIf { it.isDirectory }?.let { out.add(it.absolutePath) } } }
+        return out.toList()
+    }
+
+    // ---------------- favorites ----------------
+    fun isFav(id: String) = id in favorites
+
+    fun toggleFav(id: String): Boolean {
+        favorites = if (id in favorites) favorites - id else favorites + id
+        prefs.edit().putString("favorites", JSONArray(favorites.toList()).toString()).apply()
+        if (favorites.size >= 10) unlock("collector")
+        return id in favorites
+    }
+
+    // ---------------- sessions & stats ----------------
+    fun stat(id: String): GameStat = stats[id] ?: GameStat()
+
+    fun startSession(game: Game) {
+        val now = System.currentTimeMillis()
+        prefs.edit().putString("session", JSONObject().put("id", game.id).put("t", now).toString()).apply()
+        val s = stat(game.id)
+        putStat(game.id, s.copy(plays = s.plays + 1, last = now))
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        if (hour in 0..4) addFlag("nightowl")
+        checkBadges()
+    }
+
+    /** Closes the running session (if any). Returns (game id, seconds) for the welcome-back toast. */
+    fun endSession(): Pair<String, Long>? {
+        val raw = prefs.getString("session", null) ?: return null
+        prefs.edit().remove("session").apply()
+        val o = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        val id = o.optString("id")
+        val secs = ((System.currentTimeMillis() - o.optLong("t")) / 1000).coerceIn(0, 12 * 3600)
+        val s = stat(id)
+        putStat(id, s.copy(seconds = s.seconds + secs, longest = maxOf(s.longest, secs)))
+        checkBadges()
+        return id to secs
+    }
+
+    private fun putStat(id: String, s: GameStat) {
+        stats = stats + (id to s)
+        val o = JSONObject()
+        stats.forEach { (k, v) -> o.put(k, JSONObject().put("p", v.plays).put("s", v.seconds).put("l", v.last).put("x", v.longest)) }
+        prefs.edit().putString("stats", o.toString()).apply()
+    }
+
+    private fun addFlag(f: String) {
+        flags = flags + f
+        prefs.edit().putStringSet("flags", flags).apply()
+    }
+
+    val totalSeconds: Long get() = stats.values.sumOf { it.seconds }
+    val totalPlays: Int get() = stats.values.sumOf { it.plays }
+
+    // ---------------- badges ----------------
+    val badges = listOf(
+        Badge("boot", "FIRST BOOT", "Started Kokoro for the first time."),
+        Badge("first", "PLAYER 1", "Launched your first game."),
+        Badge("s10", "REGULAR", "10 play sessions."),
+        Badge("s50", "DEVOTED", "50 play sessions."),
+        Badge("h1", "WARMED UP", "1 hour of total play time."),
+        Badge("h10", "HIGH SCORE", "10 hours of total play time."),
+        Badge("h50", "LEGEND", "50 hours of total play time."),
+        Badge("sys5", "GLOBETROTTER", "Played games on 5 different systems."),
+        Badge("collector", "COLLECTOR", "10 favourites saved."),
+        Badge("nightowl", "NIGHT OWL", "Started a game between midnight and 5am."),
+        Badge("marathon", "MARATHON", "One session longer than 2 hours."),
+        Badge("loyal", "LOYAL", "Played the same game 10 times."),
+    )
+
+    fun checkBadges() {
+        val plays = totalPlays
+        val secs = totalSeconds
+        if (plays >= 1) unlock("first")
+        if (plays >= 10) unlock("s10")
+        if (plays >= 50) unlock("s50")
+        if (secs >= 3600) unlock("h1")
+        if (secs >= 36000) unlock("h10")
+        if (secs >= 180000) unlock("h50")
+        if (stats.filterValues { it.plays > 0 }.keys.map { it.substringBefore('/') }.toSet().size >= 5) unlock("sys5")
+        if (favorites.size >= 10) unlock("collector")
+        if ("nightowl" in flags) unlock("nightowl")
+        if (stats.values.any { it.longest >= 7200 }) unlock("marathon")
+        if (stats.values.any { it.plays >= 10 }) unlock("loyal")
+    }
+
+    private fun unlock(id: String) {
+        if (id in unlocked) return
+        unlocked = unlocked + (id to System.currentTimeMillis())
+        val o = JSONObject()
+        unlocked.forEach { (k, v) -> o.put(k, v) }
+        prefs.edit().putString("badges", o.toString()).apply()
+        if (id != "boot") AppState.pendingBadge = badges.firstOrNull { it.id == id }
+    }
+}
