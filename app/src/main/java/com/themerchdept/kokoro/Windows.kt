@@ -1,4 +1,6 @@
 package com.themerchdept.kokoro
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.setValue
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -363,7 +365,7 @@ private fun BoxScope.NowPlaying(g: Game) {
 /** Top-screen touch: swipe to move the cursor (left/right on grids, up/down on lists). */
 fun Modifier.swipeNav(): Modifier = this.pointerInput(Unit) {
     var total = androidx.compose.ui.geometry.Offset.Zero
-    androidx.compose.foundation.gestures.detectDragGestures(
+    detectDragGestures(
         onDragStart = { total = androidx.compose.ui.geometry.Offset.Zero },
         onDrag = { change, amount -> change.consume(); total += amount },
         onDragEnd = {
