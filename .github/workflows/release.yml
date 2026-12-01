@@ -1,0 +1,58 @@
+name: Build KOKORO
+
+# Every push to main builds an APK and publishes it as a GitHub Release.
+# Obtainium on the Thor watches those releases and offers the update.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        env:
+          KEYSTORE_B64: ${{ secrets.KOKORO_KEYSTORE_B64 }}
+          KOKORO_KEYSTORE_PASSWORD: ${{ secrets.KOKORO_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KOKORO_KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kokoro.jks"
+            export KOKORO_KEYSTORE="$RUNNER_TEMP/kokoro.jks"
+            export KOKORO_KEY_ALIAS=kokoro
+            export KOKORO_KEY_PASSWORD="$KOKORO_KEYSTORE_PASSWORD"
+          else
+            echo "::warning::Signing secrets missing - this build uses a throwaway debug key and won't update over other builds."
+          fi
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          VERSION=$(grep -m1 'val baseVersion' app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
+          echo "TAG=v${VERSION}-b${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/kokoro-${VERSION}-b${GITHUB_RUN_NUMBER}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kokoro-apk
+          path: out/*.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: KOKORO ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          files: out/*.apk
+          generate_release_notes: true
