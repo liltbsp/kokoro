@@ -36,6 +36,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -444,7 +445,7 @@ object SwipeFx {
  * Bottom-screen finger navigation. The page tracks your finger, flips the moment you've dragged far
  * enough (no waiting for lift-off), and a quick flick flips it too. Swipe in from the left edge to go back.
  */
-fun Modifier.gridSwipe(): Modifier = androidx.compose.ui.composed {
+fun Modifier.gridSwipe(): Modifier = composed {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     this.pointerInput(Unit) {
         val vt = androidx.compose.ui.input.pointer.util.VelocityTracker()
