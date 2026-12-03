@@ -174,7 +174,7 @@ object KB {
         Haptics.click()
     }
 
-    fun setMode(m: Mode) {
+    fun switchMode(m: Mode) {
         mode = m
         fr = 1; fc = 0
         syncPointer()
@@ -250,7 +250,7 @@ object KB {
 
     fun rows(): List<List<K>> {
         val bottom = listOf(
-            K(if (mode == Mode.ABC) "?123" else "ABC", w = 1.5f, kind = 1) { setMode(if (mode == Mode.ABC) Mode.SYM else Mode.ABC) },
+            K(if (mode == Mode.ABC) "?123" else "ABC", w = 1.5f, kind = 1) { switchMode(if (mode == Mode.ABC) Mode.SYM else Mode.ABC) },
             K("◀", w = 1f, kind = 1) { arrow(true) },
             K(",", ","),
             K("SPACE", " ", w = 4.2f),
@@ -270,14 +270,14 @@ object KB {
                 row("1234567890"),
                 row("@#$%&-+()/"),
                 row("*\"':;!?_=~"),
-                listOf(K("=\\<", w = 1.5f, kind = 1) { setMode(Mode.SYM2) }) + row("<>[]{}|") + listOf(K("DEL", w = 1.5f, kind = 1) { backspace() }),
+                listOf(K("=\\<", w = 1.5f, kind = 1) { switchMode(Mode.SYM2) }) + row("<>[]{}|") + listOf(K("DEL", w = 1.5f, kind = 1) { backspace() }),
                 bottom,
             )
             Mode.SYM2 -> listOf(
                 row("1234567890"),
                 row("`^\\•°©®™€£"),
                 row("¥¢§¶×÷π√∞…"),
-                listOf(K("?123", w = 1.5f, kind = 1) { setMode(Mode.SYM) }) + row("¡¿«»“”♪") + listOf(K("DEL", w = 1.5f, kind = 1) { backspace() }),
+                listOf(K("?123", w = 1.5f, kind = 1) { switchMode(Mode.SYM) }) + row("¡¿«»“”♪") + listOf(K("DEL", w = 1.5f, kind = 1) { backspace() }),
                 bottom,
             )
         }
@@ -315,8 +315,8 @@ object KB {
             KeyEvent.KEYCODE_BUTTON_R1 -> arrow(false)
             KeyEvent.KEYCODE_BUTTON_START -> enter()
             KeyEvent.KEYCODE_BUTTON_SELECT -> toggleSpot()
-            KeyEvent.KEYCODE_BUTTON_L2 -> setMode(if (mode == Mode.ABC) Mode.SYM else Mode.ABC)
-            KeyEvent.KEYCODE_BUTTON_R2 -> setMode(if (mode == Mode.PAD) Mode.ABC else Mode.PAD)
+            KeyEvent.KEYCODE_BUTTON_L2 -> switchMode(if (mode == Mode.ABC) Mode.SYM else Mode.ABC)
+            KeyEvent.KEYCODE_BUTTON_R2 -> switchMode(if (mode == Mode.PAD) Mode.ABC else Mode.PAD)
             else -> return false
         }
         return true
@@ -342,10 +342,10 @@ object KB {
                 Tx("KOKOBOARD", 13f, head = true)
                 Spacer(Modifier.width(4.u))
                 if (!padOnly) {
-                    ModeChip("ABC", mode == Mode.ABC) { setMode(Mode.ABC) }
-                    ModeChip("?123", mode == Mode.SYM || mode == Mode.SYM2) { setMode(Mode.SYM) }
+                    ModeChip("ABC", mode == Mode.ABC) { switchMode(Mode.ABC) }
+                    ModeChip("?123", mode == Mode.SYM || mode == Mode.SYM2) { switchMode(Mode.SYM) }
                 }
-                ModeChip("TRACKPAD", mode == Mode.PAD) { if (!padOnly) setMode(if (mode == Mode.PAD) Mode.ABC else Mode.PAD) }
+                ModeChip("TRACKPAD", mode == Mode.PAD) { if (!padOnly) switchMode(if (mode == Mode.PAD) Mode.ABC else Mode.PAD) }
                 Spacer(Modifier.weight(1f))
                 if (!inline && Screens.bottom() != null) ModeChip(if (spot == Spot.BOTTOM) "TO TOP SCREEN" else "TO BOTTOM SCREEN", false) { toggleSpot() }
                 ModeChip("HIDE", false) { hideBoard() }
