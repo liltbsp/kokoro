@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
         if (uri != null && cb != null) cb(uri)
     }
 
-    /** Generic file picker: [mimes] like "image/*", result handed to [onPicked]. */
+    /** Generic file picker: [mimes] are MIME types (images, GIFs...), result handed to [onPicked]. */
     fun pickFile(mimes: Array<String>, onPicked: (android.net.Uri) -> Unit) {
         pendingAny = onPicked
         try { anyPicker.launch(mimes) } catch (e: Exception) { pendingAny = null; AppState.error("NO FILE PICKER AVAILABLE") }
