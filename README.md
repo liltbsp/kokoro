@@ -94,6 +94,26 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
 
 ---
 
+## What's new in 0.6
+- **Finger navigation**:
+  - On the bottom screen, swipe left or up for the next page, right or down for the previous one, and in from the left edge to go back.
+  - On the top screen, swipe up from the bottom edge to reach the dock.
+- **Folders**:
+  - START → NEW FOLDER. Then on any game or app, press X → FOLDERS… to add or remove it. Games and apps can be mixed.
+  - **Smart folders** (START → NEW SMART FOLDER) fill themselves. Pick a system, what to collect (favorites, played, never played, played in the last 2 weeks) and a sort order, and optionally require a word in the name.
+- **Custom tiles**:
+  - Press X on any home tile, including emulator/system folders and collections, to open its options.
+  - You can set full-panel art from a file (GIFs animate), switch the title and icon off, pick a different icon, rename it, or reset it.
+- **GIFs**:
+  - Frameless animated art hangs off the bottom-right corner of the cover on the top screen, and fills the Now Playing screen.
+  - Sources are iiDB's animated art or your own file (X → GIF FROM FILE). Files are stored in `<system>/media/gifs`.
+- **Game wallpaper**: the highlighted game's art fills the top screen behind everything at 30% (Settings → GAME WALLPAPER).
+- **Jingles**: game theme tunes from iiDB (or your own files in `<system>/media/jingles`) play on highlight, on launch, both, or never (Settings → GAME JINGLES). The launcher music ducks while one plays.
+- **iiDB matching rebuilt**:
+  - KOKORO now searches iiDB by the game's name and prefers the hit on the right platform, falling back to the resolver.
+  - It pulls box art, screenshots, logos, videos, animated art and jingles.
+  - Every request is logged to `Kokoro/iidb-log.txt`, so if a game still won't match, that file says why.
+
 ## What's new in 0.5
 - **Blueprint consoles**: every system folder gets a line drawing of its hardware family (handheld, clamshell, cartridge, disc, tower, hybrid, arcade, headset). They're faint on the tile and large behind the showcase, tinted to your theme.
 - **Dock**: 5 app slots along the bottom of the top screen.

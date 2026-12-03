@@ -231,6 +231,11 @@ object Music {
         return runCatching { "${f(p.currentPosition)} / ${f(p.duration)}" }.getOrDefault("00:00 / 00:00")
     }
 
+    /** Lowers the launcher music while a game jingle plays. */
+    fun duck(on: Boolean) {
+        runCatching { mp?.setVolume(if (on) 0.15f else 1f, if (on) 0.15f else 1f) }
+    }
+
     private fun release() {
         runCatching { mp?.release() }
         mp = null

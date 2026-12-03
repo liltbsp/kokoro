@@ -102,6 +102,7 @@ object ArtBrowser {
     fun dismiss() { game = null }
 
     fun close() {
+        Jingle.stop()
         game = null
         Sfx.play(Sfx.S.BACK)
     }
@@ -110,7 +111,9 @@ object ArtBrowser {
     internal fun slotFor(v: IiVariant, type: String): Scraper.T {
         val t = type.lowercase()
         return when {
+            v.audio || "jingle" in t || "audio" in t || "sound" in t || "music" in t -> Scraper.T.JINGLE
             v.video || "video" in t -> Scraper.T.VIDEO
+            v.animated || "gif" in t || "animated" in t -> Scraper.T.GIF
             "logo" in t || "wheel" in t || "marquee" in t -> Scraper.T.LOGO
             "screen" in t || "snap" in t || "hero" in t || "fanart" in t || "background" in t || "title" in t -> Scraper.T.SNAP
             else -> Scraper.T.BOX
@@ -119,6 +122,7 @@ object ArtBrowser {
 
     private fun slotName(s: Scraper.T) = when (s) {
         Scraper.T.BOX -> "COVER"; Scraper.T.SNAP, Scraper.T.TITLE -> "SCREENSHOT"; Scraper.T.LOGO -> "LOGO"; Scraper.T.VIDEO -> "VIDEO"
+        Scraper.T.GIF -> "GIF"; Scraper.T.JINGLE -> "JINGLE"
     }
 
     fun useLabel(): String {
@@ -130,7 +134,7 @@ object ArtBrowser {
         val g = game ?: return
         val v = selected() ?: return
         if (busy) return
-        val slot = if (asCover && !v.video) Scraper.T.BOX else slotFor(v, types.getOrNull(tab) ?: "")
+        val slot = if (asCover && !v.video && !v.audio) Scraper.T.BOX else slotFor(v, types.getOrNull(tab) ?: "")
         busy = true
         Sfx.play(Sfx.S.SELECT)
         AppState.toast(if (slot == Scraper.T.VIDEO) "DOWNLOADING VIDEO..." else "SAVING...")
@@ -150,7 +154,7 @@ object ArtBrowser {
             Act.L1 -> if (n > 1) { tab = (tab - 1).mod(n); Sfx.play(Sfx.S.TOGGLE) }
             Act.R1 -> if (n > 1) { tab = (tab + 1).mod(n); Sfx.play(Sfx.S.TOGGLE) }
             Act.A -> apply(false)
-            Act.Y -> apply(true)
+            Act.Y -> selected()?.let { v -> if (v.audio) { Jingle.preview(v.url); AppState.toast("PLAYING PREVIEW") } else apply(true) }
             else -> AppState.move(key(), items().size, COLS, a, PER)
         }
     }
@@ -201,7 +205,7 @@ object ArtBrowser {
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.u)) {
                                 Hint("A", useLabel())
-                                if (selected()?.video == false) Hint("Y", "USE AS COVER")
+                                selected()?.let { if (it.audio) Hint("Y", "LISTEN") else if (!it.video) Hint("Y", "USE AS COVER") }
                                 Spacer(Modifier.weight(1f))
                                 PagerChip(page, (list.size + PER - 1) / PER)
                             }
@@ -222,9 +226,9 @@ object ArtBrowser {
             if (img != null) {
                 Image(img, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(5.u))
             } else {
-                Glyph(if (v.video) G.PAD else G.SPARKLE, pal.soft, Modifier.align(Alignment.Center).size(26.u), shadow = false)
+                Glyph(if (v.audio) G.NOTE else if (v.video) G.PAD else G.SPARKLE, pal.soft, Modifier.align(Alignment.Center).size(26.u), shadow = false)
             }
-            if (v.video) Chip("VIDEO", pal.ink, 7f, modifier = Modifier.align(Alignment.BottomStart).padding(4.u))
+            if (v.video || v.audio || v.animated) Chip(if (v.audio) "JINGLE" else if (v.video) "VIDEO" else "GIF", pal.ink, 7f, modifier = Modifier.align(Alignment.BottomStart).padding(4.u))
             if (v.region.isNotEmpty()) Chip(v.region.uppercase().take(6), pal.surf, 7f, modifier = Modifier.align(Alignment.TopEnd).padding(4.u))
         }
     }
@@ -241,6 +245,11 @@ object ArtBrowser {
                     val shape = SoftChamfer(20.u, 18.u)
                     when {
                         v == null -> Notice(G.SEARCH, if (loading) "LOADING" else "PICK SOMETHING", g.title)
+                        v.audio -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Glyph(G.NOTE, pal.acc, Modifier.size(140.u))
+                            Spacer(Modifier.height(10.u))
+                            Box(Modifier.tap("listen") { Jingle.preview(v.url) }) { Chip("Y · LISTEN", pal.ink, 12f) }
+                        }
                         v.video -> Box(Modifier.fillMaxSize().padding(4.u).clip(shape)) { LoopVideo(v.url, startDelayMs = 250) }
                         else -> {
                             val big = rememberRemote(v.url, 900) ?: rememberRemote(v.thumb, 300)

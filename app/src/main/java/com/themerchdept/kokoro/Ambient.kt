@@ -177,6 +177,7 @@ fun BoxScope.Backdrop() {
         Page.Emus -> glyph = G.CART
         Page.Stats -> glyph = G.TROPHY
         Page.Tunes -> glyph = G.NOTE
+        is Page.Folder -> { val f = Folders.byId(p.id); glyph = if (f?.smart == true) G.SPARKLE else G.FOLDER; if (f?.rule?.system?.isNotEmpty() == true) sys = f.rule.system }
     }
 
     Canvas(Modifier.matchParentSize().graphicsLayer { }) {

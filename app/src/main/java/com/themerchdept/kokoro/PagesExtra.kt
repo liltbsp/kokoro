@@ -383,6 +383,12 @@ object ConfigPage {
                 change = { d -> Store.update { it.copy(loader = ((it.loader + 1 + d).mod(Loaders.names.size + 1)) - 1) } }),
             Opt("AMBIENT MOTION", "Little shooting stars, sparkles and orbits drifting around the edges.",
                 { if (Store.settings.ambient) "ON" else "OFF" }, change = { Store.update { it.copy(ambient = !it.ambient) } }),
+            Opt("GAME JINGLES", "Short theme tunes from iiDB (or Kokoro media/jingles files). Play them when you land on a game, when it launches, or both.",
+                { Jingle.names[Store.settings.jingleMode.coerceIn(0, 3)] }, change = { d -> Store.update { it.copy(jingleMode = (it.jingleMode + d).mod(4)) } }),
+            Opt("GAME WALLPAPER", "The highlighted game's art, full screen at 30% behind the showcase.",
+                { if (Store.settings.wallpaper) "ON" else "OFF" }, change = { Store.update { it.copy(wallpaper = !it.wallpaper) } }),
+            Opt("IIDB LOG", "Every iiDB request and answer is written to Kokoro/iidb-log.txt. Press A to clear it.",
+                { "" }, press = { runCatching { java.io.File(Backup.dir(), "iidb-log.txt").writeText("") }; AppState.toast("IIDB LOG CLEARED") }),
             Opt("ICONS PER PAGE", "How many tiles fit on a page of Home and Apps.",
                 { GridSize.label(Store.settings.gridSize.coerceIn(0, GridSize.sizes.lastIndex)) },
                 change = { d ->
@@ -450,12 +456,12 @@ object ConfigPage {
                 { if (AppState.activityRef?.get()?.isDefaultHome() == true) "DONE" else "NOT YET" },
                 press = { AppState.activityRef?.get()?.openHomeSettings() }),
             Opt("ABOUT", "Kokoro · a Flat Y2K launcher built for the AYN Thor and other dual-screen handhelds.",
-                { "V0.5 · ${Library.index.games.size} GAMES" }),
+                { "V0.6 · ${Library.index.games.size} GAMES" }),
         )
     }
 
     fun onAct(a: Act): Boolean {
-        if (AppState.move("config", rows.size, 1, a)) return true
+        if (AppState.move("config", rows.size, 1, a, 11)) return true
         val r = rows[AppState.cursor("config").coerceIn(0, rows.lastIndex)]
         return when (a) {
             Act.LEFT -> { r.change?.let { it(-1); Sfx.play(Sfx.S.TOGGLE) }; true }

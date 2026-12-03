@@ -23,6 +23,7 @@ sealed class Page(val key: String) {
     data object Emus : Page("emus")
     data object Stats : Page("stats")
     data object Tunes : Page("tunes")
+    data class Folder(val id: String) : Page("folder:$id")
 }
 
 object AppState {
@@ -118,6 +119,8 @@ object AppState {
         pendingBadge = null
         ArtBrowser.dismiss()
         Notifs.dismissCenter()
+        if (FolderPicker.isOpen) FolderPicker.close()
+        if (TileMenu.isOpen) TileMenu.close()
         pageDir = -1
         setCursor("home", 0)
     }
@@ -201,6 +204,7 @@ object AppState {
     fun launchGame(g: Game) {
         if (launching != null) return
         Haptics.click()
+        Jingle.onLaunch(g)
         val fixed = Store.settings.loader
         loaderKind = if (fixed in Loaders.names.indices) fixed else {
             var k: Int
@@ -253,6 +257,57 @@ object AppState {
         }
     }
 
+    fun pickFile(mimes: Array<String>, onPicked: (android.net.Uri) -> Unit) {
+        activityRef?.get()?.pickFile(mimes, onPicked) ?: error("OPEN KOKORO FIRST")
+    }
+
+    fun prompt(title: String, initial: String = "", onDone: (String) -> Unit) {
+        activityRef?.get()?.prompt(title, initial, onDone) ?: error("OPEN KOKORO FIRST")
+    }
+
+    /** Copies a picked file as-is into [dest] (GIFs keep their animation). */
+    fun importRaw(uri: android.net.Uri, dest: java.io.File, then: (Boolean) -> Unit) {
+        val ctx = activityRef?.get() ?: App.instance
+        scope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    dest.parentFile?.mkdirs()
+                    dest.parentFile?.listFiles()?.filter { it.nameWithoutExtension.equals(dest.nameWithoutExtension, true) }?.forEach { it.delete() }
+                    ctx.contentResolver.openInputStream(uri)!!.use { i -> dest.outputStream().use { i.copyTo(it) } }
+                    true
+                }.getOrDefault(false)
+            }
+            Art.clear()
+            then(ok)
+        }
+    }
+
+    fun pickGif(g: Game) {
+        pickFile(arrayOf("image/gif", "image/webp", "image/*")) { uri ->
+            val ctx = activityRef?.get() ?: App.instance
+            val mime = ctx.contentResolver.getType(uri) ?: ""
+            val ext = when { "webp" in mime -> "webp"; "png" in mime -> "png"; else -> "gif" }
+            importRaw(uri, java.io.File(java.io.File(g.sysDir, "media/gifs"), g.base + "." + ext)) { ok ->
+                if (ok) { Sfx.play(Sfx.S.FAVE); toast("GIF SAVED") } else error("COULDN'T SAVE THAT FILE")
+            }
+        }
+    }
+
+    /** Full-panel art for a home tile (folder, system, collection). Kept in Kokoro/tiles so it survives reinstalls. */
+    fun pickTileArt(key: String) {
+        pickFile(arrayOf("image/*")) { uri ->
+            val ctx = activityRef?.get() ?: App.instance
+            val mime = ctx.contentResolver.getType(uri) ?: ""
+            val ext = when { "gif" in mime -> "gif"; "webp" in mime -> "webp"; "png" in mime -> "png"; else -> "jpg" }
+            val safe = key.replace(Regex("[^A-Za-z0-9_-]"), "_")
+            val dest = java.io.File(java.io.File(Backup.dir(), "tiles"), "$safe.$ext")
+            importRaw(uri, dest) { ok ->
+                if (ok) { Folders.setStyle(key) { it.copy(art = dest.absolutePath) }; Sfx.play(Sfx.S.FAVE); toast("TILE ART SET") }
+                else error("COULDN'T SAVE THAT IMAGE")
+            }
+        }
+    }
+
     fun pickIcon(app: AppEntry) {
         activityRef?.get()?.pickIcon(app) ?: error("OPEN KOKORO FIRST")
     }
@@ -277,6 +332,8 @@ object AppState {
         }
         if (ArtBrowser.isOpen) { ArtBrowser.onAct(a); return }
         if (Notifs.open) { Notifs.onAct(a); return }
+        if (FolderPicker.isOpen) { FolderPicker.onAct(a); return }
+        if (TileMenu.isOpen) { TileMenu.onAct(a); return }
         if (Sorter.active) { Sorter.onAct(a); return }
         if (menuGame != null) { GameMenu.onAct(a); return }
         if (appMenu != null) { AppMenu.onAct(a); return }
@@ -287,6 +344,7 @@ object AppState {
             when (val p = page) {
                 Page.Home -> HomePage.startSort()
                 Page.Apps -> AppsPage.startSort()
+                is Page.Folder -> FolderPage.startSort(p)
                 is Page.Games -> GamesPage.startSort(p)
                 else -> error("NOTHING TO SORT HERE")
             }
@@ -307,6 +365,7 @@ object AppState {
             Page.Emus -> EmusPage.onAct(a)
             Page.Stats -> StatsPage.onAct(a)
             Page.Tunes -> TunesPage.onAct(a)
+            is Page.Folder -> FolderPage.onAct(p, a)
         }
         if (!handled) {
             when (a) {

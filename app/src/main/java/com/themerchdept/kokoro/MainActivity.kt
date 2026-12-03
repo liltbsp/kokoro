@@ -89,6 +89,37 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var pendingAny: ((android.net.Uri) -> Unit)? = null
+    private val anyPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val cb = pendingAny
+        pendingAny = null
+        if (uri != null && cb != null) cb(uri)
+    }
+
+    /** Generic file picker: [mimes] like "image/*", result handed to [onPicked]. */
+    fun pickFile(mimes: Array<String>, onPicked: (android.net.Uri) -> Unit) {
+        pendingAny = onPicked
+        try { anyPicker.launch(mimes) } catch (e: Exception) { pendingAny = null; AppState.error("NO FILE PICKER AVAILABLE") }
+    }
+
+    /** One-line text entry (folder names, search text). Uses the system keyboard (KOKOBOARD in 0.7). */
+    fun prompt(title: String, initial: String, onDone: (String) -> Unit) {
+        val edit = android.widget.EditText(this).apply {
+            setText(initial); setSelection(initial.length); isSingleLine = true
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+        }
+        val dlg = android.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(edit)
+            .setPositiveButton("OK") { _, _ -> onDone(edit.text.toString()) }
+            .setNegativeButton("CANCEL", null)
+            .create()
+        edit.setOnEditorActionListener { _, _, _ -> onDone(edit.text.toString()); dlg.dismiss(); true }
+        dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        dlg.show()
+        edit.requestFocus()
+    }
+
     fun pickIcon(app: AppEntry) {
         pendingIcon = app
         pendingArt = null

@@ -81,7 +81,7 @@ fun GridWindow() {
             Column(Modifier.fillMaxSize().padding(horizontal = 18.u, vertical = 14.u)) {
                 StatusBar()
                 Spacer(Modifier.height(10.u))
-                PageSwap(Modifier.weight(1f).fillMaxWidth()) { PageGrid(it) }
+                PageSwap(Modifier.weight(1f).fillMaxWidth().gridSwipe()) { PageGrid(it) }
                 Spacer(Modifier.height(8.u))
                 HintBar()
             }
@@ -90,6 +90,8 @@ fun GridWindow() {
             AppState.appMenu?.let { AppMenu.View(it) }
             if (ArtBrowser.isOpen) ArtBrowser.Grid()
             if (Notifs.open) Notifs.Center()
+            if (TileMenu.isOpen) TileMenu.View()
+            if (FolderPicker.isOpen) FolderPicker.View()
             AppState.pendingBadge?.let { BadgePopup(it) }
             Toast()
         } else BootGrid()
@@ -105,6 +107,11 @@ fun ShowWindow() {
     Field {
         FrameLine(inset = 10f, cut = 22f, alpha = 0.5f)
         if (AppState.booted) Backdrop()
+        val focusGame = if (AppState.booted && !ArtBrowser.isOpen) currentGame() else null
+        androidx.compose.runtime.LaunchedEffect(focusGame?.id) { Jingle.onHighlight(focusGame) }
+        if (focusGame != null && Store.settings.wallpaper) {
+            androidx.compose.animation.Crossfade(focusGame, animationSpec = tween(300), label = "wall") { g -> Box(Modifier.fillMaxSize()) { GameWallpaper(g) } }
+        }
         Ambient(grid = false)
         if (AppState.booted && ArtBrowser.isOpen) {
             with(ArtBrowser) { Preview() }
@@ -149,6 +156,7 @@ private fun PageGrid(page: Page) {
         Page.Emus -> EmusPage.Grid()
         Page.Stats -> StatsPage.Grid()
         Page.Tunes -> TunesPage.Grid()
+        is Page.Folder -> FolderPage.Grid(p)
     }
 }
 
@@ -163,6 +171,7 @@ private fun PageShow(page: Page) {
         Page.Emus -> EmusPage.Show()
         Page.Stats -> StatsPage.Show()
         Page.Tunes -> TunesPage.Show()
+        is Page.Folder -> FolderPage.Show(p)
     }
 }
 
@@ -175,10 +184,11 @@ private fun titleFor(p: Page): String = when (p) {
     Page.Emus -> "EMULATORS"
     Page.Stats -> "STATS"
     Page.Tunes -> "MUSIC"
+    is Page.Folder -> Folders.byId(p.id)?.name?.take(14) ?: "FOLDER"
 }
 
 private fun hintsFor(p: Page): List<Pair<String, String>> = when (p) {
-    Page.Home -> listOf("A" to "OPEN", "X" to "SEARCH", "Y" to "APPS", "L2" to "SORT", "R2" to "DOCK")
+    Page.Home -> listOf("A" to "OPEN", "X" to "OPTIONS", "Y" to "APPS", "L2" to "SORT", "R2" to "DOCK")
     is Page.Games -> listOf("A" to "PLAY", "Y" to "FAVE", "X" to "OPTIONS", "L2" to "SORT")
     Page.Apps -> listOf("A" to "OPEN", "X" to "OPTIONS", "L2" to "SORT", "B" to "BACK")
     Page.Search -> listOf("A" to "TYPE", "X" to "DELETE", "Y" to "SPACE", "B" to "BACK")
@@ -186,6 +196,7 @@ private fun hintsFor(p: Page): List<Pair<String, String>> = when (p) {
     Page.Emus -> listOf("<>" to "EMULATOR", "B" to "BACK")
     Page.Stats -> listOf("<>" to "BADGES", "B" to "BACK")
     Page.Tunes -> listOf("A" to "PLAY", "L/R" to "SKIP", "Y" to "SHUFFLE", "B" to "BACK")
+    is Page.Folder -> listOf("A" to "OPEN", "X" to "OPTIONS", "Y" to "EDIT", "L2" to "SORT", "B" to "BACK")
 }
 
 // ======================================================================
@@ -322,7 +333,7 @@ fun BoxScope.BootShow() {
         Row(horizontalArrangement = Arrangement.spacedBy(10.u)) {
             Chip("DUAL SCREEN", pal.surf, 12f)
             Chip(pal.theme, pal.soft, 12f)
-            Chip("V0.5", pal.ink, 12f)
+            Chip("V0.6", pal.ink, 12f)
         }
         Spacer(Modifier.height(22.u))
         SegMeter(16, (t * 17).toInt().coerceAtMost(16), segW = 14f, segH = 20f, gap = 5f, rising = false)
@@ -381,10 +392,11 @@ fun LaunchOverlay(big: Boolean) {
 }
 
 
-/** Bottom screen while a game runs on the top one. */
+/** Bottom screen while a game runs on the top one: the game's art faint and full screen, its GIF big and frameless. */
 @Composable
 private fun BoxScope.NowPlaying(g: Game) {
     val pal = LocalPal.current
+    val gif = rememberGif(g)
     val art = rememberArt(g, Art.Kind.COVER)
     var secs by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     androidx.compose.runtime.LaunchedEffect(g.id) {
@@ -393,31 +405,74 @@ private fun BoxScope.NowPlaying(g: Game) {
             kotlinx.coroutines.delay(1000)
         }
     }
-    Column(Modifier.align(Alignment.Center).padding(20.u), horizontalAlignment = Alignment.CenterHorizontally) {
-        Chip("NOW PLAYING", pal.acc, 12f, head = true)
-        Spacer(Modifier.height(14.u))
-        ArtOrPlaceholder(art, Systems.byId(g.system)?.code ?: "", g.title, Modifier.size(200.u), fit = art != null)
-        Spacer(Modifier.height(14.u))
-        OutlinedTx(g.title.uppercase(), 24f, pal.surf, pal.ink, shadow = 0f, maxLines = 2, align = TextAlign.Center)
-        Spacer(Modifier.height(6.u))
-        Tx("%02d:%02d:%02d".format(secs / 3600, (secs / 60) % 60, secs % 60), 30f, head = true)
-        Spacer(Modifier.height(14.u))
-        Chip("TAP TO RETURN TO KOKORO", pal.surf, 10f, modifier = Modifier.tap("np") { AppState.nowPlaying = null })
+    GameWallpaper(g, 0.30f)
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.u, vertical = 16.u), horizontalAlignment = Alignment.CenterHorizontally) {
+        Chip("NOW PLAYING", pal.acc, 11f, head = true)
+        Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.u), contentAlignment = Alignment.Center) {
+            when {
+                gif != null -> AnimatedArt(gif, Modifier.fillMaxSize())
+                art != null -> androidx.compose.foundation.Image(art, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                else -> Glyph(G.PAD, pal.soft, Modifier.size(120.u))
+            }
+        }
+        OutlinedTx(g.title.uppercase(), 20f, pal.surf, pal.ink, shadow = 0f, maxLines = 1, align = TextAlign.Center)
+        Spacer(Modifier.height(4.u))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Tx("%02d:%02d:%02d".format(secs / 3600, (secs / 60) % 60, secs % 60), 22f, head = true)
+            Spacer(Modifier.width(14.u))
+            Chip("TAP TO RETURN", pal.surf, 9f, modifier = Modifier.tap("np") { AppState.nowPlaying = null })
+        }
     }
 }
 
+/** The game the showcase is about right now (for wallpaper and jingles). */
+@Composable
+private fun currentGame(): Game? = when (val p = AppState.page) {
+    is Page.Games -> GamesPage.selected(p)
+    is Page.Folder -> FolderPage.selectedGame(p)
+    else -> null
+}
+
+/**
+ * Bottom-screen finger navigation: swipe left/up for the next page, right/down for the previous one,
+ * and swipe in from the left edge to go back.
+ */
+fun Modifier.gridSwipe(): Modifier = this.pointerInput(Unit) {
+    var total = androidx.compose.ui.geometry.Offset.Zero
+    var startX = 0f
+    detectDragGestures(
+        onDragStart = { total = androidx.compose.ui.geometry.Offset.Zero; startX = it.x },
+        onDrag = { change, amount -> change.consume(); total += amount },
+        onDragEnd = {
+            val min = 56.dp.toPx()
+            val dx = total.x
+            val dy = total.y
+            val horizontal = kotlin.math.abs(dx) > kotlin.math.abs(dy)
+            when {
+                horizontal && startX < 28.dp.toPx() && dx > 70.dp.toPx() -> AppState.act(Act.B)
+                AppState.page == Page.Tunes || AppState.page == Page.Search -> {}
+                horizontal && dx < -min -> AppState.act(Act.R1)
+                horizontal && dx > min -> AppState.act(Act.L1)
+                !horizontal && dy < -min -> AppState.act(Act.R1)
+                !horizontal && dy > min -> AppState.act(Act.L1)
+            }
+        },
+    )
+}
 
 /** Top-screen touch: swipe to move the cursor (left/right on grids, up/down on lists). */
 fun Modifier.swipeNav(): Modifier = this.pointerInput(Unit) {
     var total = androidx.compose.ui.geometry.Offset.Zero
+    var startY = 0f
     detectDragGestures(
-        onDragStart = { total = androidx.compose.ui.geometry.Offset.Zero },
+        onDragStart = { total = androidx.compose.ui.geometry.Offset.Zero; startY = it.y },
         onDrag = { change, amount -> change.consume(); total += amount },
         onDragEnd = {
             val min = 48.dp.toPx()
             val dx = total.x
             val dy = total.y
             when {
+                startY > size.height - 90.dp.toPx() && dy < -min && kotlin.math.abs(dy) > kotlin.math.abs(dx) -> Dock.focus()
                 kotlin.math.abs(dx) > kotlin.math.abs(dy) && kotlin.math.abs(dx) > min -> AppState.act(if (dx < 0) Act.RIGHT else Act.LEFT)
                 kotlin.math.abs(dy) > min -> AppState.act(if (dy < 0) Act.DOWN else Act.UP)
             }

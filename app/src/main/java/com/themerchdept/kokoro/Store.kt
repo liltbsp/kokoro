@@ -39,13 +39,17 @@ data class Settings(
     val gridSize: Int = 2,
     /** Banner on the showcase screen when a notification arrives. */
     val notifPopups: Boolean = true,
+    /** Game jingles: 0 off, 1 on highlight, 2 on launch, 3 both. */
+    val jingleMode: Int = 1,
+    /** Faint full-screen game art behind the showcase. */
+    val wallpaper: Boolean = true,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("palette", palette); put("swap", swap); put("gameDisplay", gameDisplay)
         put("nintendo", nintendo); put("sounds", sounds); put("bgm", bgm); put("romsRoot", romsRoot)
         put("loader", loader); put("ambient", ambient)
         put("shape", shape); put("launchSpeed", launchSpeed); put("bootAnim", bootAnim)
-        put("haptics", haptics); put("autoScrape", autoScrape); put("gridSize", gridSize); put("notifPopups", notifPopups)
+        put("haptics", haptics); put("autoScrape", autoScrape); put("gridSize", gridSize); put("notifPopups", notifPopups); put("jingleMode", jingleMode); put("wallpaper", wallpaper)
         put("emuFor", JSONObject().apply { emuFor.forEach { (k, v) -> put(k, v) } })
     }
 
@@ -71,6 +75,8 @@ data class Settings(
                 autoScrape = o.optBoolean("autoScrape", true),
                 gridSize = o.optInt("gridSize", 2),
                 notifPopups = o.optBoolean("notifPopups", true),
+                jingleMode = o.optInt("jingleMode", 1),
+                wallpaper = o.optBoolean("wallpaper", true),
             )
         }
     }
@@ -152,6 +158,7 @@ object Store {
         iidbKey = prefs.getString("iidbKey", "") ?: ""
         dock = runCatching { JSONArray(prefs.getString("dock", "[]")).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
         hidden = prefs.getStringSet("hidden", emptySet())?.toSet() ?: emptySet()
+        Folders.load(prefs)
         if (iidbKey.isEmpty()) {
             runCatching { File(Environment.getExternalStorageDirectory(), "Kokoro/iidb_key.txt").readText().trim() }
                 .getOrNull()?.takeIf { it.isNotEmpty() }?.let { setIidbKey(it) }

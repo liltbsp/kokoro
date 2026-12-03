@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawOutline
@@ -126,6 +127,10 @@ object HomePage {
         out += Tile("fav", "FAVES", "FAVORITES", null, G.STAR, Store.favorites.count { lib.byId.containsKey(it) }, "YOUR STARRED GAMES") { AppState.push(Page.Games("fav")) }
         out += Tile("recent", "RECENT", "RECENTLY PLAYED", null, G.CLOCK, null, "PICK UP WHERE YOU LEFT OFF") { AppState.push(Page.Games("recent")) }
         if (Store.stats.isNotEmpty()) out += Tile("top", "TOP", "MOST PLAYED", null, G.METER, null, "RANKED BY PLAY TIME") { AppState.push(Page.Games("top")) }
+        Folders.all.forEach { f ->
+            val n = if (f.smart) null else f.items.size
+            out += Tile(f.key, f.name.take(10), f.name, null, if (f.smart) G.SPARKLE else G.FOLDER, n, if (f.smart) "SMART · " + Folders.ruleSummary(f.rule) else "YOUR FOLDER") { AppState.push(Page.Folder(f.id)) }
+        }
         lib.systems.forEach { s ->
             out += Tile("sys:${s.id}", s.code, s.name, s.code, null, lib.bySystem[s.id]?.size ?: 0, "${s.maker} · ${s.year}") { AppState.push(Page.Games("sys:${s.id}")) }
         }
@@ -158,7 +163,8 @@ object HomePage {
             Act.A -> { t.getOrNull(AppState.cursor("home").coerceIn(0, t.lastIndex))?.open?.invoke(); true }
             Act.X -> {
                 val app = t.getOrNull(AppState.cursor("home"))?.app
-                if (app != null) AppMenu.open(app) else AppState.push(Page.Search)
+                val key = t.getOrNull(AppState.cursor("home"))?.key
+                if (app != null) AppMenu.open(app) else if (key != null) TileMenu.open(key)
                 true
             }
             Act.Y -> { AppState.push(Page.Apps); true }
@@ -174,7 +180,7 @@ object HomePage {
             Notice(G.CART, "FILE ACCESS NEEDED", "Kokoro needs 'All files access' to find your ROM folders and music.", "A" to "GRANT ACCESS")
             return
         }
-        val tiles = remember(Library.index, Store.favorites, Store.stats.size, Store.pinned, Store.orders, AppsRepo.apps.size, Music.tracks.size, Store.unlocked.size, Store.hidden) { tiles() }
+        val tiles = remember(Library.index, Store.favorites, Store.stats.size, Store.pinned, Store.orders, AppsRepo.apps.size, Music.tracks.size, Store.unlocked.size, Store.hidden, Folders.all) { tiles() }
         val idx = AppState.cursor("home").coerceIn(0, (tiles.size - 1).coerceAtLeast(0))
         val page = idx / PER
         val pages = (tiles.size + PER - 1) / PER
@@ -219,35 +225,44 @@ object HomePage {
         Box(Modifier.fillMaxSize().sortable(i, held, start = { AppState.setCursor("home", i); startSort() }) {
             if (AppState.cursor("home") == i) t.open() else { AppState.setCursor("home", i); Sfx.play(Sfx.S.NAV) }
         }) {
+            val st = Folders.style(t.key)
+            val label = st.title.ifEmpty { t.label }
+            val glyph = glyphByName(st.glyph) ?: t.glyph
             ShapedTile(t.key, sel, fill, stroke = 2f, shadow = 4f) { round ->
                 t.app?.let { with(Notifs) { Dot(it.pkg) } }
+                val hasArt = TileArt(st)
                 // system folders get their hardware drawing as a faint backdrop
-                if (t.key.startsWith("sys:")) ConsoleArt.res(t.key.removePrefix("sys:"))?.let { r ->
+                if (!hasArt && t.key.startsWith("sys:")) ConsoleArt.res(t.key.removePrefix("sys:"))?.let { r ->
                     ConsoleImage(r, alpha = 0.26f, tint = fg, modifier = Modifier.matchParentSize().padding(if (round) 14.u else 6.u))
                 }
                 val glyphOrCode: @Composable (Float) -> Unit = { sz ->
                     if (t.app != null) {
                         AppsRepo.icon(t.app)?.let { Image(it, null, Modifier.size((sz + 2f).u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size((sz - 4f).u))
-                    } else if (t.glyph != null) {
+                    } else if (glyph != null) {
                         val gf = if (fill == pal.acc || fill == pal.ink) pal.soft else if (fill == pal.soft) pal.surf else pal.acc
-                        Glyph(t.glyph, gf, Modifier.size(sz.u))
+                        Glyph(glyph, gf, Modifier.size(sz.u))
                     } else {
                         Tx(t.code ?: "", if ((t.code ?: "").length > 3) sz * 0.44f else sz * 0.56f, fg, head = true)
                     }
                 }
                 val k = GridSize.scale
-                if (round) {
+                if (hasArt) {
+                    // art fills the panel; icon and title float on top (each can be switched off)
+                    if (st.showIcon) Box(Modifier.align(Alignment.Center).padding(bottom = 10.u)) { glyphOrCode(38f * k) }
+                    if (st.showTitle) Chip(label, pal.surf, 9.5f * k.coerceAtMost(1.1f), head = true,
+                        modifier = Modifier.align(if (round) Alignment.BottomCenter else Alignment.BottomStart).padding(start = if (round) 0.u else 6.u, bottom = if (round) 12.u else 6.u))
+                } else if (round) {
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        glyphOrCode(40f * k)
+                        if (st.showIcon) glyphOrCode(40f * k)
                         Spacer(Modifier.height(3.u))
-                        Tx(t.label, 10f * k, fg, head = true, maxLines = 1)
+                        if (st.showTitle) Tx(label, 10f * k, fg, head = true, maxLines = 1)
                         if (k >= 1f) t.count?.let { Tx("$it", 8f, fg) }
                     }
                 } else {
                     if (k >= 0.85f) Tx("%02d".format(i + 1), 10f, fg, modifier = Modifier.align(Alignment.TopStart).padding(8.u))
                     t.count?.let { n -> Tx("$n", 9f, fg, modifier = Modifier.align(Alignment.TopEnd).padding(8.u)) }
-                    Box(Modifier.align(Alignment.Center).padding(top = 4.u, bottom = 12.u)) { glyphOrCode(50f * k) }
-                    Tx(t.label, 12f * k, fg, head = true, maxLines = 1, modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.u, bottom = 6.u, end = 6.u))
+                    if (st.showIcon) Box(Modifier.align(Alignment.Center).padding(top = 4.u, bottom = 12.u)) { glyphOrCode(50f * k) }
+                    if (st.showTitle) Tx(label, 12f * k, fg, head = true, maxLines = 1, modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.u, bottom = 6.u, end = 6.u))
                 }
             }
             if (held) Chip("MOVE", pal.ink, 9f, modifier = Modifier.align(Alignment.TopCenter).offset(0.u, (-10).u))
@@ -272,17 +287,24 @@ object HomePage {
             Row(Modifier.fillMaxSize()) {
                 // big tile
                 Box(Modifier.fillMaxHeight().aspectRatio(0.92f).padding(top = 10.u, bottom = 40.u, end = 26.u)) {
+                    val st = Folders.style(t.key)
+                    val glyph = glyphByName(st.glyph) ?: t.glyph
                     Panel(Modifier.fillMaxSize().tap("bigtile") { t.open() }, fill = fill, cut = 26f, stroke = 3f, shadow = 10f) {
-                        Tx("%02d".format(idx + 1), 18f, pal.on(fill), head = true, modifier = Modifier.align(Alignment.TopStart).padding(16.u))
-                        Box(Modifier.align(Alignment.Center)) {
+                        val hasArt = Box(Modifier.matchParentSize().padding(3.u).clip(SoftChamfer(24.u, 22.u))) { TileArt(st) }.let { st.art.isNotEmpty() }
+                        if (!hasArt) Tx("%02d".format(idx + 1), 18f, pal.on(fill), head = true, modifier = Modifier.align(Alignment.TopStart).padding(16.u))
+                        if (st.showIcon) Box(Modifier.align(Alignment.Center)) {
                             if (t.app != null) {
                                 AppsRepo.icon(t.app)?.let { Image(it, null, Modifier.size(180.u)) }
-                            } else if (t.glyph != null) {
+                            } else if (glyph != null) {
                                 val gf = if (fill == pal.acc || fill == pal.ink) pal.soft else if (fill == pal.soft) pal.surf else pal.acc
-                                Glyph(t.glyph, gf, Modifier.size(190.u))
+                                Glyph(glyph, gf, Modifier.size(if (hasArt) 120.u else 190.u))
                             } else Tx(t.code ?: "", if ((t.code ?: "").length > 3) 74f else 96f, pal.on(fill), head = true)
                         }
-                        Tx(t.label, 22f, pal.on(fill), head = true, modifier = Modifier.align(Alignment.BottomStart).padding(16.u))
+                        if (st.showTitle) {
+                            val label = st.title.ifEmpty { t.label }
+                            if (hasArt) Chip(label, pal.surf, 16f, head = true, modifier = Modifier.align(Alignment.BottomStart).padding(16.u))
+                            else Tx(label, 22f, pal.on(fill), head = true, modifier = Modifier.align(Alignment.BottomStart).padding(16.u))
+                        }
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().padding(top = 14.u)) {
@@ -291,7 +313,7 @@ object HomePage {
                         Chip(t.sub, pal.surf, 11f)
                     }
                     Spacer(Modifier.height(14.u))
-                    Tx(t.title, 40f, head = true, maxLines = 2)
+                    Tx(Folders.style(t.key).title.ifEmpty { t.title }, 40f, head = true, maxLines = 2)
                     Spacer(Modifier.height(10.u))
                     if (t.code != null) {
                         val sysId = t.key.removePrefix("sys:")
@@ -512,12 +534,18 @@ object GamesPage {
 
     @Composable
     fun Show(p: Page.Games) {
-        val pal = LocalPal.current
         val g = selected(p)
         if (g == null) {
             ShowcaseIdle()
             return
         }
+        GameShow(g)
+    }
+
+    /** The big game showcase (used by system lists, collections and folders). */
+    @Composable
+    fun GameShow(g: Game) {
+        val pal = LocalPal.current
         val sys = Systems.byId(g.system)
         val cover = rememberArt(g, Art.Kind.COVER)
         val shot = rememberArt(g, Art.Kind.SHOT)
@@ -526,11 +554,17 @@ object GamesPage {
         val installed = emu?.let { Emulators.installedPackage(App.instance, it) != null } ?: false
         Box(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize()) {
-                ArtOrPlaceholder(
-                    cover ?: shot, sys?.code ?: "", g.title,
-                    Modifier.fillMaxHeight().aspectRatio(0.8f).padding(top = 8.u, bottom = 14.u, end = 10.u).tap("cover") { GameMenu.open(g) },
-                    cut = 22f, fit = false,
-                )
+                Box(Modifier.fillMaxHeight().aspectRatio(0.8f).zIndex(1f)) {
+                    ArtOrPlaceholder(
+                        cover ?: shot, sys?.code ?: "", g.title,
+                        Modifier.fillMaxSize().padding(top = 8.u, bottom = 14.u, end = 10.u).tap("cover") { GameMenu.open(g) },
+                        cut = 22f, fit = false,
+                    )
+                    // frameless animated art hanging off the cover's bottom-right corner
+                    rememberGif(g)?.let { gif ->
+                        AnimatedArt(gif, Modifier.align(Alignment.BottomEnd).offset(46.u, 16.u).size(150.u))
+                    }
+                }
                 Spacer(Modifier.width(26.u))
                 Column(Modifier.weight(1f).fillMaxHeight().padding(top = 10.u)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.u), verticalAlignment = Alignment.CenterVertically) {

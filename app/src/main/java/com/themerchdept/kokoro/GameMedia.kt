@@ -1,0 +1,130 @@
+package com.themerchdept.kokoro
+
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.widget.ImageView
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** Per-game extras that live next to the ROMs: animated art (GIF / animated WebP) and jingles. */
+object Extras {
+    private val gifExts = setOf("gif", "webp", "apng", "png")
+    private val audioExts = setOf("mp3", "ogg", "wav", "m4a", "opus", "flac", "aac")
+
+    private fun find(game: Game, dirs: List<String>, exts: Set<String>): File? {
+        val key = game.base.lowercase()
+        for (d in dirs) {
+            val dir = File(game.sysDir, d)
+            dir.listFiles()?.firstOrNull { it.isFile && it.nameWithoutExtension.lowercase() == key && it.extension.lowercase() in exts }?.let { return it }
+        }
+        return null
+    }
+
+    fun gif(game: Game): File? = find(game, listOf("media/gifs", "media/animated"), gifExts)
+    fun jingle(game: Game): File? = find(game, listOf("media/jingles", "media/sounds", "media/audio"), audioExts)
+}
+
+/** Frameless animated image (GIF / animated WebP), loops forever. Static images just show. */
+@Composable
+fun AnimatedArt(file: File, modifier: Modifier = Modifier) {
+    val d = produceState<Drawable?>(null, file.absolutePath, Art.version) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) }.getOrNull()
+        }
+    }.value ?: return
+    DisposableEffect(d) {
+        (d as? AnimatedImageDrawable)?.apply { repeatCount = AnimatedImageDrawable.REPEAT_INFINITE; start() }
+        onDispose { (d as? AnimatedImageDrawable)?.stop() }
+    }
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = false } },
+        update = { it.setImageDrawable(d) },
+    )
+}
+
+@Composable
+fun rememberGif(game: Game?): File? =
+    produceState<File?>(null, game?.id, Art.version) { value = game?.let { withContext(Dispatchers.IO) { Extras.gif(it) } } }.value
+
+/** The game's own art, huge and faint, behind the whole showcase. */
+@Composable
+fun BoxScope.GameWallpaper(game: Game, alpha: Float = 0.30f) {
+    val img = rememberArt(game, Art.Kind.SHOT) ?: rememberArt(game, Art.Kind.COVER) ?: return
+    Image(img, null, contentScale = ContentScale.Crop, alpha = alpha, modifier = Modifier.fillMaxSize())
+}
+
+/** Short game theme tunes from iiDB (or your own files), played on highlight and/or launch. */
+object Jingle {
+    private var mp: MediaPlayer? = null
+    private var job: Job? = null
+    private var lastId: String? = null
+
+    /** 0 off, 1 on highlight, 2 on launch, 3 both. */
+    private val mode get() = Store.settings.jingleMode
+    val names = listOf("OFF", "ON HIGHLIGHT", "ON LAUNCH", "HIGHLIGHT + LAUNCH")
+
+    fun onHighlight(g: Game?) {
+        if (g?.id == lastId) return
+        lastId = g?.id
+        job?.cancel()
+        stop()
+        if (g == null || (mode != 1 && mode != 3)) return
+        job = AppState.scope.launch {
+            delay(550) // only if you stop on it
+            val f = withContext(Dispatchers.IO) { Extras.jingle(g) } ?: return@launch
+            play(f)
+        }
+    }
+
+    fun onLaunch(g: Game) {
+        job?.cancel()
+        stop()
+        if (mode != 2 && mode != 3) return
+        AppState.scope.launch {
+            val f = withContext(Dispatchers.IO) { Extras.jingle(g) } ?: return@launch
+            play(f)
+        }
+    }
+
+    fun preview(url: String) {
+        job?.cancel(); stop()
+        play(null, url)
+    }
+
+    private fun play(f: File?, url: String? = null) {
+        runCatching {
+            mp = MediaPlayer().apply {
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                setDataSource(f?.absolutePath ?: url!!)
+                setOnPreparedListener { Music.duck(true); it.start() }
+                setOnCompletionListener { stop() }
+                prepareAsync()
+            }
+        }.onFailure { stop() }
+    }
+
+    fun stop() {
+        mp?.let { runCatching { it.stop() }; it.release() }
+        mp = null
+        Music.duck(false)
+    }
+
+    fun leave() { lastId = null; job?.cancel(); stop() }
+}

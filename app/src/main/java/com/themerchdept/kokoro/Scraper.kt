@@ -132,6 +132,8 @@ object Scraper {
         TITLE("Named_Titles", null, "media/titlescreens"),
         LOGO("", Art.Kind.LOGO, "media/marquees"),
         VIDEO("", null, "media/videos"),
+        GIF("", null, "media/gifs"),
+        JINGLE("", null, "media/jingles"),
     }
 
     // ---------------- iiDB (iiSU database) — main source when an API key is set ----------------
@@ -158,7 +160,7 @@ object Scraper {
                 readTimeout = 20000
                 setRequestProperty("X-API-Key", key)
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "KOKORO/0.3 (Android frontend)")
+                setRequestProperty("User-Agent", "KOKORO/0.6 (Android frontend)")
                 if (body != null) {
                     requestMethod = "POST"
                     doOutput = true
@@ -166,24 +168,113 @@ object Scraper {
                     outputStream.use { it.write(body.toString().toByteArray()) }
                 }
             }
-            if (c.responseCode !in 200..299) null else JSONObject(c.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8))
-        } catch (_: Exception) {
+            val code = c.responseCode
+            if (code !in 200..299) {
+                val err = runCatching { c.errorStream?.use { it.readBytes() }?.toString(Charsets.UTF_8) }.getOrNull()
+                log("${if (body != null) "POST" else "GET"} $path → $code ${err?.take(300) ?: ""}")
+                null
+            } else {
+                val txt = c.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8)
+                log("${if (body != null) "POST" else "GET"} $path → $code ${txt.take(160)}")
+                JSONObject(txt)
+            }
+        } catch (e: Exception) {
+            log("$path → ${e.javaClass.simpleName}: ${e.message?.take(120)}")
             null
         } finally {
             c?.disconnect()
         }
     }
 
-    /** iiDB's game id for [g] (best candidate when the title is ambiguous). */
+    /** Last iiDB requests, written to Kokoro/iidb-log.txt so problems can be diagnosed. */
+    private fun log(line: String) {
+        runCatching {
+            val f = File(Backup.dir(), "iidb-log.txt")
+            Backup.dir().mkdirs()
+            if (f.length() > 256_000) f.writeText("")
+            f.appendText(java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date()) + "  " + line.replace('\n', ' ') + "\n")
+        }
+    }
+
+    private val parentCache = HashMap<String, Int>()
+
+    /** Search names to try: the clean title, then without its subtitle, then with roman numerals/"and" normalised. */
+    private fun queries(g: Game): List<String> {
+        val t = g.title.replace(Regex("\\s+"), " ").trim()
+        val out = LinkedHashSet<String>()
+        out += t
+        if (t.endsWith(", The")) out += "The " + t.removeSuffix(", The")
+        t.split(" - ", ": ").firstOrNull()?.trim()?.takeIf { it.length >= 3 }?.let { out += it }
+        out += t.replace(" - ", ": ")
+        out += t.replace("&", "and")
+        return out.toList()
+    }
+
+    /** Words that identify the system in iiDB's platform names. */
+    private fun platformWords(g: Game): List<String> {
+        val s = Systems.byId(g.system) ?: return emptyList()
+        return (listOf(s.name, s.code, s.id) + when (s.id) {
+            "gba" -> listOf("game boy advance"); "gbc" -> listOf("game boy color"); "gb" -> listOf("game boy")
+            "nds" -> listOf("nintendo ds"); "n3ds" -> listOf("3ds"); "n64" -> listOf("nintendo 64")
+            "snes" -> listOf("super nintendo", "super famicom", "snes"); "nes" -> listOf("nintendo entertainment", "famicom")
+            "gc" -> listOf("gamecube"); "psx" -> listOf("playstation", "ps1"); "ps2" -> listOf("playstation 2")
+            "psp" -> listOf("playstation portable", "psp"); "genesis" -> listOf("genesis", "mega drive")
+            "segacd" -> listOf("sega cd", "mega-cd"); "dreamcast" -> listOf("dreamcast"); "saturn" -> listOf("saturn")
+            "switch" -> listOf("switch"); "wii" -> listOf("wii"); "pcengine" -> listOf("pc engine", "turbografx")
+            else -> emptyList()
+        }).map { it.lowercase() }
+    }
+
+    /**
+     * iiDB's game id for [g]. Uses the game's name as search metadata (iiDB's name search, preferring
+     * a hit on the right platform), then falls back to the resolver.
+     */
     internal fun iidbParent(g: Game): Int? {
-        val body = JSONObject().put("title", g.title).put("artwork", "none").put("preferred_region", regionOf(g.base) ?: "USA")
+        parentCache[g.id]?.let { return it }
+        val words = platformWords(g)
+        val want = norm(g.title)
+        for (q in queries(g)) {
+            val res = iidbCall("/search/parents?q=" + URLEncoder.encode(q, "UTF-8") + "&limit=15&assets_only=true", null) ?: continue
+            val arr = res.optJSONArray("candidates") ?: res.optJSONArray("results") ?: res.optJSONArray("items") ?: continue
+            var best: Int? = null
+            var bestScore = -1
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optInt("parent_id", o.optInt("id")).takeIf { it > 0 } ?: continue
+                val plat = (o.optString("primary_platform") + " " + o.optString("platform_list")).lowercase()
+                var score = 0
+                if (words.any { it.isNotEmpty() && it in plat }) score += 50
+                if (o.optBoolean("is_exact_match") || norm(o.optString("name")) == want) score += 40
+                if (o.optString("match_reason") in setOf("name_exact", "alias_exact", "name_numeral_equivalent")) score += 20
+                score += minOf(o.optInt("asset_count"), 20)
+                score -= i // keep iiDB's own ranking as a tie-breaker
+                if (score > bestScore) { bestScore = score; best = id }
+            }
+            if (best != null) { parentCache[g.id] = best; return best }
+        }
+        // fallback: the resolver
+        val body = JSONObject().put("title", g.title).put("title_match", "fuzzy").put("artwork", "none")
+            .put("preferred_region", regionOf(g.base) ?: "USA").put("max_candidates", 5)
         val res = iidbCall("/resolve", body) ?: return null
         val m = res.optJSONObject("match")
-        return when (m?.optString("status")) {
+        val id = when (m?.optString("status")) {
             "matched" -> m?.optJSONObject("parent")?.optInt("id")?.takeIf { it > 0 }
             "needs_choice" -> res.optJSONArray("candidates")?.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 }
             else -> null
         }
+        if (id == null) log("NO MATCH for '${g.title}' (${g.system})")
+        return id?.also { parentCache[g.id] = it }
+    }
+
+    private fun isAudio(o: JSONObject): Boolean {
+        val mime = o.optString("mime_type")
+        val u = o.optString("url").substringBefore('?').lowercase()
+        return mime.startsWith("audio") || listOf(".mp3", ".ogg", ".wav", ".m4a", ".opus", ".flac").any { u.endsWith(it) }
+    }
+
+    private fun isAnimated(o: JSONObject): Boolean {
+        val u = o.optString("url").substringBefore('?').lowercase()
+        return !isVideo(o) && !isAudio(o) && (o.optBoolean("is_animated") || u.endsWith(".gif") || o.optString("mime_type").contains("gif"))
     }
 
     private fun isVideo(o: JSONObject): Boolean {
@@ -215,13 +306,17 @@ object Scraper {
         if (Store.iidbKey.isEmpty()) return emptyMap()
         val a = iidbRecommended(g)
         if (a.isEmpty()) return emptyMap()
-        fun first(slot: String): String? = a[slot]?.takeIf { !isVideo(it) }?.optString("url")
+        log("slots for '${g.title}': ${a.keys.joinToString(",")}")
+        fun first(slot: String): String? = a[slot]?.takeIf { !isVideo(it) && !isAudio(it) && !isAnimated(it) }?.optString("url")
         val out = HashMap<T, String>()
         // Plain box art first: iisu_boxart has the system banner baked in.
         (first("boxart") ?: a.entries.firstOrNull { "box" in it.key && it.key != "iisu_boxart" && !isVideo(it.value) }?.value?.optString("url") ?: first("iisu_boxart"))?.let { out[T.BOX] = it }
         (first("screenshot") ?: first("hero"))?.let { out[T.SNAP] = it }
         first("logo")?.let { out[T.LOGO] = it }
         a.values.firstOrNull { isVideo(it) }?.optString("url")?.let { out[T.VIDEO] = it }
+        (a.entries.firstOrNull { isAudio(it.value) } ?: a.entries.firstOrNull { "jingle" in it.key || "audio" in it.key || "sound" in it.key || "music" in it.key })
+            ?.value?.optString("url")?.let { out[T.JINGLE] = it }
+        a.values.firstOrNull { isAnimated(it) }?.optString("url")?.let { out[T.GIF] = it }
         return out
     }
 
@@ -233,7 +328,8 @@ object Scraper {
         val parent = iidbParent(g) ?: return emptyMap<String, List<IiVariant>>() to "IIDB DOESN'T KNOW THIS GAME"
         val known = iidbCall("/assets/parents/$parent?candidates_per_slot=1&preferred_region=$region", null)
             ?.optJSONObject("artwork")?.keys()?.asSequence()?.toList() ?: emptyList()
-        val wanted = listOf("boxart", "iisu_boxart", "video", "screenshot", "hero", "logo", "titlescreen", "fanart")
+        log("types for '${g.title}' (#$parent): ${known.joinToString(",")}")
+        val wanted = listOf("boxart", "video", "jingle", "animated", "screenshot", "hero", "logo", "iisu_boxart", "audio", "gif", "titlescreen", "fanart")
         val types = (known.sortedBy { k -> wanted.indexOf(k).let { if (it < 0) 99 else it } } + wanted).distinct().take(8)
         val body = JSONObject()
             .put("pages", JSONArray(types.map { JSONObject().put("asset_type", it).put("limit", 40) }))
@@ -256,6 +352,8 @@ object Scraper {
         val dir = File(g.sysDir, slot.dir).apply { mkdirs() }
         val ext = when {
             slot == T.VIDEO -> v.url.substringBefore('?').substringAfterLast('.', "mp4").lowercase().takeIf { it in setOf("mp4", "webm", "mkv") } ?: "mp4"
+            slot == T.JINGLE -> v.url.substringBefore('?').substringAfterLast('.', "mp3").lowercase().takeIf { it in setOf("mp3", "ogg", "wav", "m4a", "opus", "flac") } ?: "mp3"
+            slot == T.GIF -> v.url.substringBefore('?').substringAfterLast('.', "gif").lowercase().takeIf { it in setOf("gif", "webp", "png") } ?: "gif"
             v.mime.contains("jpeg") || v.url.substringBefore('?').lowercase().let { it.endsWith(".jpg") || it.endsWith(".jpeg") } -> "jpg"
             v.mime.contains("webp") || v.url.substringBefore('?').lowercase().endsWith(".webp") -> "webp"
             else -> "png"
@@ -349,7 +447,7 @@ object Scraper {
      */
     fun autoScrape() {
         if (running || !Store.settings.autoScrape) return
-        val missFile = File(Backup.dir(), "scrape-misses.txt")
+        val missFile = File(Backup.dir(), "scrape-misses-v2.txt")
         val misses = runCatching { missFile.readLines().toHashSet() }.getOrDefault(HashSet())
         val todo = Library.index.games.filter { supported(it) && !hasCover(it) && it.id !in misses }
         if (todo.isEmpty()) return
@@ -384,6 +482,15 @@ object Scraper {
         var n = 0
         // 1) iiDB first
         for ((t, url) in iidbUrls(g)) {
+            if (t == T.GIF || t == T.JINGLE) {
+                if ((if (t == T.GIF) Extras.gif(g) else Extras.jingle(g)) != null) continue
+                val bytes = get(url, 20L shl 20) ?: continue
+                val ext = url.substringBefore('?').substringAfterLast('.', if (t == T.GIF) "gif" else "mp3").lowercase().take(4)
+                val dest = File(File(g.sysDir, t.dir), g.base + "." + ext)
+                dest.parentFile?.mkdirs()
+                runCatching { dest.writeBytes(bytes); n++ }
+                continue
+            }
             if (t == T.VIDEO) {
                 if (Art.findVideo(g) != null) continue
                 val bytes = get(url, 40L shl 20) ?: continue
@@ -478,6 +585,7 @@ data class IiVariant(
     val id: Int, val type: String, val url: String, val thumb: String,
     val region: String, val resolution: String, val platform: String, val name: String,
     val mime: String, val video: Boolean, val animated: Boolean, val likes: Int,
+    val audio: Boolean = false,
 ) {
     companion object {
         fun from(o: JSONObject): IiVariant {
@@ -485,11 +593,12 @@ data class IiVariant(
             val mime = o.optString("mime_type").takeIf { it != "null" } ?: ""
             val u = url.substringBefore('?').lowercase()
             val video = mime.startsWith("video") || u.endsWith(".mp4") || u.endsWith(".webm") || u.endsWith(".mkv")
+            val audio = mime.startsWith("audio") || listOf(".mp3", ".ogg", ".wav", ".m4a", ".opus", ".flac").any { u.endsWith(it) }
             fun str(k: String) = o.optString(k).takeIf { it.isNotEmpty() && it != "null" } ?: ""
             return IiVariant(
-                o.optInt("id"), str("type"), url, str("thumbnail_url").ifEmpty { if (video) "" else url },
+                o.optInt("id"), str("type"), url, str("thumbnail_url").ifEmpty { if (video || audio) "" else url },
                 str("region"), str("resolution"), str("platform_name"), str("display_name"),
-                mime, video, o.optBoolean("is_animated"), o.optInt("like_count"),
+                mime, video, o.optBoolean("is_animated") || u.endsWith(".gif"), o.optInt("like_count"), audio,
             )
         }
     }
