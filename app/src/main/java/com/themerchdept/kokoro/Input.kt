@@ -17,7 +17,7 @@ object Input {
         override fun run() {
             val h = held ?: return
             AppState.act(h)
-            handler.postDelayed(this, 85)
+            handler.postDelayed(this, 70)
         }
     }
 
@@ -88,7 +88,7 @@ object Input {
             handler.removeCallbacks(repeater)
             if (dir != null) {
                 AppState.act(dir)
-                handler.postDelayed(repeater, 380)
+                handler.postDelayed(repeater, 300)
             }
         }
         return true

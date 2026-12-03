@@ -65,7 +65,8 @@ object IconImport {
             val side = minOf(bmp.width, bmp.height)
             val sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
             val out = Bitmap.createScaledBitmap(sq, 256, 256, true)
-            val dir = File(ctx.filesDir, "appicons").apply { mkdirs() }
+            // Kokoro/icons on shared storage survives reinstalls; fall back to app storage without access.
+            val dir = (if (android.os.Environment.isExternalStorageManager()) Backup.iconDir() else File(ctx.filesDir, "appicons")).apply { mkdirs() }
             dir.listFiles()?.filter { it.name.startsWith(app.pkg + "_") }?.forEach { it.delete() }
             val f = File(dir, "${app.pkg}_${System.currentTimeMillis()}.png")
             FileOutputStream(f).use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -249,6 +250,34 @@ object Scraper {
             running = false
             Art.clear()
             AppState.toast("ART DONE · $found OF $total MATCHED")
+        }
+    }
+
+    /**
+     * Quiet background pass after every scan: only games with no cover that we haven't already
+     * failed to match. Misses are remembered in Kokoro/scrape-misses.txt so we don't hammer the APIs.
+     */
+    fun autoScrape() {
+        if (running || !Store.settings.autoScrape) return
+        val missFile = File(Backup.dir(), "scrape-misses.txt")
+        val misses = runCatching { missFile.readLines().toHashSet() }.getOrDefault(HashSet())
+        val todo = Library.index.games.filter { supported(it) && !hasCover(it) && it.id !in misses }
+        if (todo.isEmpty()) return
+        running = true; done = 0; total = todo.size; found = 0
+        AppState.toast("NEW GAMES · FETCHING ART FOR ${todo.size}")
+        job = AppState.scope.launch {
+            for (g in todo) {
+                if (!isActive) break
+                val got = withContext(Dispatchers.IO) { runCatching { fetchAll(g) }.getOrDefault(0) }
+                if (got > 0) found++ else withContext(Dispatchers.IO) {
+                    runCatching { Backup.dir().mkdirs(); missFile.appendText(g.id + "\n") }
+                }
+                done++
+                if (done % 6 == 0) Art.clear()
+            }
+            running = false
+            Art.clear()
+            if (found > 0) AppState.toast("ART READY · $found NEW")
         }
     }
 

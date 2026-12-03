@@ -39,9 +39,10 @@ object AppState {
         if (bootStarted) return
         bootStarted = true
         scope.launch {
-            delay(250)
+            if (!Store.settings.bootAnim) { booted = true; return@launch }
+            delay(150)
             Sfx.play(Sfx.S.BOOT)
-            delay(1700)
+            delay(1100)
             booted = true
         }
     }
@@ -67,6 +68,8 @@ object AppState {
     var appMenu by mutableStateOf<AppEntry?>(null)
     var appMenuIdx by mutableIntStateOf(0)
     var launching by mutableStateOf<String?>(null)
+    /** Direction of the last page turn (+1 forward, -1 back) for the slide animation. */
+    var pageDir = 1
     /** Which loading screen is showing, the game's system code, and a counter that restarts animations. */
     var loaderKind by mutableIntStateOf(0)
     var launchSys by mutableStateOf("")
@@ -134,8 +137,23 @@ object AppState {
         val i = cursor(key).coerceIn(0, count - 1)
         val lastRow = (count - 1) / cols
         val n = when (a) {
-            Act.LEFT -> if (i % cols > 0) i - 1 else i
-            Act.RIGHT -> if (i % cols < cols - 1 && i + 1 < count) i + 1 else i
+            // Grids with pages: running off the end of a row turns the page (same row on the next/prev page).
+            Act.LEFT -> when {
+                i % cols > 0 -> i - 1
+                pageSize > 0 && i / pageSize > 0 -> {
+                    val row = (i % pageSize) / cols
+                    ((i / pageSize - 1) * pageSize + row * cols + cols - 1).coerceAtMost(count - 1)
+                }
+                else -> i
+            }
+            Act.RIGHT -> when {
+                i % cols < cols - 1 && i + 1 < count -> i + 1
+                pageSize > 0 && (i / pageSize + 1) * pageSize < count -> {
+                    val row = (i % pageSize) / cols
+                    ((i / pageSize + 1) * pageSize + row * cols).coerceAtMost(count - 1)
+                }
+                else -> i
+            }
             Act.UP -> if (i - cols >= 0) i - cols else i
             Act.DOWN -> when {
                 i + cols < count -> i + cols
@@ -147,8 +165,10 @@ object AppState {
             else -> i
         }
         if (n != i) {
+            if (pageSize > 0 && n / pageSize != i / pageSize) pageDir = if (n > i) 1 else -1
             setCursor(key, n)
             Sfx.play(Sfx.S.NAV)
+            Haptics.tick()
         } else if (cursor(key) != i) {
             setCursor(key, i)
         }
@@ -169,6 +189,7 @@ object AppState {
 
     fun launchGame(g: Game) {
         if (launching != null) return
+        Haptics.click()
         val fixed = Store.settings.loader
         loaderKind = if (fixed in Loaders.names.indices) fixed else {
             var k: Int
@@ -183,7 +204,7 @@ object AppState {
         Sfx.play(Sfx.S.LAUNCH)
         Music.pause()
         scope.launch {
-            delay(Loaders.DURATION_MS)
+            delay(Loaders.durationMs)
             val ctx = activityRef?.get() ?: App.instance
             val err = Emulators.launch(ctx, g, gameDisplayId())
             if (err == null) {
@@ -202,6 +223,13 @@ object AppState {
         AppsRepo.launch(ctx, app, null)?.let { error(it) }
     }
 
+    fun openSystemSettings() {
+        val ctx = activityRef?.get() ?: App.instance
+        runCatching {
+            ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { error("COULDN'T OPEN SETTINGS") }
+    }
+
     fun rescan() {
         val ctx = activityRef?.get() ?: App.instance
         Art.clear()
@@ -210,6 +238,7 @@ object AppState {
             Library.scan(ctx)
             val err = Library.lastError
             toast(err ?: "FOUND ${Library.index.games.size} GAMES ON ${Library.index.systems.size} SYSTEMS")
+            if (err == null) { delay(1800); Scraper.autoScrape() }
         }
     }
 

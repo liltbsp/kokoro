@@ -153,15 +153,24 @@ fun BoxScope.Ambient(grid: Boolean) {
 fun BoxScope.Backdrop() {
     val pal = LocalPal.current
     val tr = rememberInfiniteTransition(label = "backdrop")
-    val spin by tr.animateFloat(0f, 360f, infiniteRepeatable(tween(90000, easing = LinearEasing)), label = "bdSpin")
-    val sway by tr.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "bdSway")
+    // Kept as State and only read inside draw/graphicsLayer lambdas, so the frame clock
+    // re-draws these layers without recomposing the whole showcase 60 times a second.
+    val spin = tr.animateFloat(0f, 360f, infiniteRepeatable(tween(90000, easing = LinearEasing)), label = "bdSpin")
+    val sway = tr.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "bdSway")
     val unit = with(LocalDensity.current) { 1.u.toPx() }
 
     var glyph: G? = null
     var code: String? = null
+    var sys: String? = null
     when (val p = AppState.page) {
-        Page.Home -> HomePage.tiles().getOrNull(AppState.cursor("home"))?.let { t -> glyph = t.glyph; code = t.code }
-        is Page.Games -> { code = Systems.byId(p.col.removePrefix("sys:"))?.code; if (code == null) glyph = G.STAR }
+        Page.Home -> HomePage.tiles().getOrNull(AppState.cursor("home"))?.let { t ->
+            glyph = t.glyph; code = t.code
+            if (t.key.startsWith("sys:")) sys = t.key.removePrefix("sys:")
+        }
+        is Page.Games -> {
+            if (p.col.startsWith("sys:")) sys = p.col.removePrefix("sys:")
+            code = Systems.byId(p.col.removePrefix("sys:"))?.code; if (code == null) glyph = G.STAR
+        }
         Page.Apps -> glyph = G.GRID
         Page.Search -> glyph = G.SEARCH
         Page.Config -> glyph = G.GEAR
@@ -170,35 +179,46 @@ fun BoxScope.Backdrop() {
         Page.Tunes -> glyph = G.NOTE
     }
 
-    Canvas(Modifier.matchParentSize()) {
+    Canvas(Modifier.matchParentSize().graphicsLayer { }) {
         val u = unit
         val c = Offset(size.width + 40f * u, size.height * 0.62f)
-        rotate(spin, c) {
+        rotate(spin.value, c) {
             for (k in 0 until 4) {
                 val r = (230f + k * 70f) * u
                 val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(28f * u * (k + 1), 18f * u), 0f)
                 drawCircle(pal.ink.copy(alpha = 0.07f - k * 0.012f), r, c, style = Stroke((10f - k * 2f) * u, pathEffect = dash))
             }
         }
-        // a soft halo disc behind the giant glyph
         drawCircle(pal.surf.copy(alpha = 0.10f), 210f * u, Offset(size.width - 150f * u, size.height * 0.56f))
     }
     val g = glyph
     val cd = code
-    val tilt = sin(sway) * 4f
-    if (g != null) {
+    val art = sys?.let { ConsoleArt.res(it) }
+    if (art != null) {
+        // Blueprint drawing of the hardware family, cross-fading as you move between systems.
+        androidx.compose.animation.Crossfade(art, animationSpec = tween(320), label = "console",
+            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
+                .padding(end = 0.u, top = 40.u)
+                .size(560.u, 448.u)
+                .graphicsLayer {
+                    val sw = sway.value
+                    translationY = sin(sw) * 8f * unit
+                    rotationZ = sin(sw) * 1.5f
+                },
+        ) { r -> ConsoleImage(r) }
+    } else if (g != null) {
         Glyph(
             g, pal.surf,
             Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
                 .padding(end = 10.u, top = 60.u)
                 .size(400.u)
-                .graphicsLayer { alpha = 0.10f; rotationZ = tilt },
+                .graphicsLayer { alpha = 0.10f; rotationZ = sin(sway.value) * 4f },
             shadow = false,
         )
     } else if (cd != null) {
         Tx(
             cd, if (cd.length > 3) 190f else 250f, pal.ink.copy(alpha = 0.07f), head = true,
-            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(end = 10.u).graphicsLayer { rotationZ = -6f + tilt * 0.5f },
+            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(end = 10.u).graphicsLayer { rotationZ = -6f + sin(sway.value) * 2f },
         )
     }
 }

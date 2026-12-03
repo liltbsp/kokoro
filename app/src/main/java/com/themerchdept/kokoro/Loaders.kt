@@ -59,6 +59,8 @@ import kotlin.random.Random
  */
 object Loaders {
     const val DURATION_MS = 1500L
+    /** Launch length from settings: quick 0.6s, normal 1.0s, full 1.5s. */
+    val durationMs: Long get() = when (Store.settings.launchSpeed) { 0 -> 600L; 2 -> 1500L; else -> 1000L }
 
     val names = listOf(
         "STRIPES", "ARROW RUSH", "PIPE DREAM", "ORBIT", "FATAL ERROR",
@@ -103,7 +105,7 @@ internal fun lerpF(a: Float, b: Float, t: Float) = a + (b - a) * t
 internal fun launchProgress(): Float {
     val a = remember(AppState.launchSerial) { Animatable(0f) }
     LaunchedEffect(AppState.launchSerial) {
-        a.animateTo(1f, tween(Loaders.DURATION_MS.toInt(), easing = LinearEasing))
+        a.animateTo(1f, tween(Loaders.durationMs.toInt(), easing = LinearEasing))
     }
     return a.value
 }

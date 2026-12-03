@@ -27,11 +27,21 @@ data class Settings(
     val loader: Int = -1,
     /** Small moving elements in the negative space. */
     val ambient: Boolean = true,
+    /** Tile shape: 0 soft chamfer, 1 rounded, 2 circle, 3 squircle, 4 hexagon, 5 random per tile. */
+    val shape: Int = 0,
+    /** Launch animation length: 0 quick, 1 normal, 2 full. */
+    val launchSpeed: Int = 1,
+    val bootAnim: Boolean = true,
+    val haptics: Boolean = true,
+    /** Fetch art for newly found games automatically after a scan (needs an iiDB key or uses libretro). */
+    val autoScrape: Boolean = true,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("palette", palette); put("swap", swap); put("gameDisplay", gameDisplay)
         put("nintendo", nintendo); put("sounds", sounds); put("bgm", bgm); put("romsRoot", romsRoot)
         put("loader", loader); put("ambient", ambient)
+        put("shape", shape); put("launchSpeed", launchSpeed); put("bootAnim", bootAnim)
+        put("haptics", haptics); put("autoScrape", autoScrape)
         put("emuFor", JSONObject().apply { emuFor.forEach { (k, v) -> put(k, v) } })
     }
 
@@ -50,6 +60,11 @@ data class Settings(
                 emuFor = emu,
                 loader = o.optInt("loader", -1),
                 ambient = o.optBoolean("ambient", true),
+                shape = o.optInt("shape", 0),
+                launchSpeed = o.optInt("launchSpeed", 1),
+                bootAnim = o.optBoolean("bootAnim", true),
+                haptics = o.optBoolean("haptics", true),
+                autoScrape = o.optBoolean("autoScrape", true),
             )
         }
     }
@@ -89,6 +104,14 @@ object Store {
 
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences("kokoro", Context.MODE_PRIVATE)
+        // A brand-new install (e.g. after an update that needed an uninstall): ask Backup to restore once storage is readable.
+        if (!prefs.contains("settings") && !prefs.contains("restoreChecked")) Backup.pendingRestore = true
+        Backup.attach(prefs)
+        load()
+    }
+
+    /** (Re)reads everything from prefs into state. */
+    fun load() {
         settings = runCatching { Settings.fromJson(JSONObject(prefs.getString("settings", "{}")!!)) }.getOrDefault(Settings())
         if (settings.romsRoot.isEmpty()) settings = settings.copy(romsRoot = romCandidates().firstOrNull() ?: defaultRoms())
         favorites = runCatching { JSONArray(prefs.getString("favorites", "[]")).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } }.getOrDefault(emptySet())

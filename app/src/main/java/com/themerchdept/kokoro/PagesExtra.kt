@@ -69,32 +69,30 @@ object AppsPage {
         val idx = AppState.cursor("apps").coerceIn(0, apps.lastIndex)
         val page = idx / PER
         Column(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.u)) {
+            PageSlide(page, Modifier.weight(1f)) { pg ->
+              Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.u)) {
                 for (r in 0 until 3) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.u)) {
                     for (c in 0 until COLS) {
-                        val i = page * PER + r * COLS + c
+                        val i = pg * PER + r * COLS + c
                         Box(Modifier.weight(1f).fillMaxHeight()) {
                             apps.getOrNull(i)?.let { app ->
                                 val sel = i == idx
                                 Box(Modifier.fillMaxSize().sortable(i, Sorter.isHeld("apps", i), start = { AppState.setCursor("apps", i); startSort() }) {
                                     if (AppState.cursor("apps") == i) AppState.launchApp(app) else { AppState.setCursor("apps", i); Sfx.play(Sfx.S.NAV) }
                                 }) {
-                                    Panel(
-                                        Modifier.fillMaxSize().offset(if (sel) (-3).u else 0.u, if (sel) (-3).u else 0.u),
-                                        fill = if (sel) pal.acc else pal.surf, cut = 12f, stroke = if (sel) 2.4f else 1.8f, shadow = if (sel) 7f else 3f,
-                                    ) {
-                                        Column(Modifier.fillMaxSize().padding(8.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                            AppsRepo.icon(app)?.let { Image(it, null, Modifier.size(46.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(40.u))
-                                            Spacer(Modifier.height(6.u))
-                                            Tx(app.label.uppercase(), 9f, pal.on(if (sel) pal.acc else pal.surf), maxLines = 1, align = TextAlign.Center)
+                                    ShapedTile("app:" + app.id, sel, if (sel) pal.acc else pal.surf, cut = 12f, stroke = 1.8f, shadow = 3f) { round ->
+                                        Column(Modifier.fillMaxSize().padding(if (round) 14.u else 8.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                            AppsRepo.icon(app)?.let { Image(it, null, Modifier.size(if (round) 40.u else 46.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(40.u))
+                                            Spacer(Modifier.height(if (round) 3.u else 6.u))
+                                            Tx(app.label.uppercase(), if (round) 8f else 9f, pal.on(if (sel) pal.acc else pal.surf), maxLines = 1, align = TextAlign.Center)
                                         }
                                     }
-                                    if (sel) Box(Modifier.matchParentSize().offset((-3).u, (-3).u)) { CursorFrame() }
                                 }
                             }
                         }
                     }
                 }
+              }
             }
             Spacer(Modifier.height(8.u))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -384,6 +382,16 @@ object ConfigPage {
                 change = { d -> Store.update { it.copy(loader = ((it.loader + 1 + d).mod(Loaders.names.size + 1)) - 1) } }),
             Opt("AMBIENT MOTION", "Little shooting stars, sparkles and orbits drifting around the edges.",
                 { if (Store.settings.ambient) "ON" else "OFF" }, change = { Store.update { it.copy(ambient = !it.ambient) } }),
+            Opt("TILE SHAPE", "Shape of the tiles on Home, Apps and Badges. RANDOM gives every tile its own shape (it stays put).",
+                { TileShapes.names[Store.settings.shape.coerceIn(0, TileShapes.COUNT - 1)] },
+                change = { d -> Store.update { it.copy(shape = (it.shape + d).mod(TileShapes.COUNT)) } }),
+            Opt("LAUNCH SPEED", "How long the loading screen plays before the game opens.",
+                { listOf("QUICK · 0.6S", "NORMAL · 1S", "FULL · 1.5S")[Store.settings.launchSpeed.coerceIn(0, 2)] },
+                change = { d -> Store.update { it.copy(launchSpeed = (it.launchSpeed + d).mod(3)) } }),
+            Opt("BOOT ANIMATION", "The KOKORO splash when the launcher starts. OFF goes straight to your games.",
+                { if (Store.settings.bootAnim) "ON" else "OFF" }, change = { Store.update { it.copy(bootAnim = !it.bootAnim) } }),
+            Opt("HAPTICS", "A tiny vibration tick on every cursor move.",
+                { if (Store.settings.haptics) "ON" else "OFF" }, change = { Store.update { it.copy(haptics = !it.haptics) }; Haptics.click() }),
             Opt("IIDB API KEY", "iiDB (the iiSU database) is KOKORO's main art source. Get your free key at accounts.iisu.network, copy it on the Thor, then press A here to paste it. You can also put it in Kokoro/iidb_key.txt. Left/right tests the key.",
                 { if (Store.iidbKey.isEmpty()) "NOT SET" else "SET · " + Store.iidbKey.takeLast(4) },
                 change = { if (Store.iidbKey.isEmpty()) AppState.error("NO KEY YET") else Scraper.testKey() },
@@ -401,6 +409,10 @@ object ConfigPage {
                 }),
             Opt("SCRAPE MISSING ART", "Download art for every game without a cover: iiDB first (if your key is set), then the libretro thumbnail database. Press again to stop.",
                 { if (Scraper.running) "${Scraper.done}/${Scraper.total}" else "" }, press = { Scraper.scrapeMissing() }),
+            Opt("AUTO ART FOR NEW GAMES", "After every scan, quietly fetch art for games that don't have any yet. Games with no match are remembered so they aren't retried.",
+                { if (Store.settings.autoScrape) "ON" else "OFF" }, change = { Store.update { it.copy(autoScrape = !it.autoScrape) } }),
+            Opt("BACKUP", "Settings, favourites, stats, sorting, pins and your iiDB key are saved to Kokoro/kokoro-backup.json and restored automatically after a reinstall.",
+                { if (Backup.file().isFile) "SAVED" else "NOT YET" }, press = { Backup.schedule(); Sfx.play(Sfx.S.FAVE); AppState.toast("BACKUP SAVED TO KOKORO/") }),
             Opt("UI SOUNDS", "Bleeps and bloops on every move.",
                 { if (Store.settings.sounds) "ON" else "OFF" }, change = { Store.update { it.copy(sounds = !it.sounds) } }),
             Opt("LAUNCHER MUSIC", "Shuffle your music folder while you browse. Pauses when a game starts.",
@@ -419,10 +431,12 @@ object ConfigPage {
             Opt("RESCAN LIBRARY", "Look for new games and art.", { "" }, press = { AppState.rescan() }),
             Opt("FILE ACCESS", "Needed to read ROMs and music anywhere on the device.",
                 { if (AppState.hasStorage) "GRANTED" else "NEEDED" }, press = { AppState.requestStorage() }),
+            Opt("SYSTEM SETTINGS", "Open the Thor's real Android settings.", { "" },
+                press = { AppState.openSystemSettings() }),
             Opt("SET AS HOME SCREEN", "Make Kokoro what the home button opens.", { "" },
                 press = { AppState.activityRef?.get()?.openHomeSettings() }),
             Opt("ABOUT", "Kokoro · a Flat Y2K launcher built for the AYN Thor and other dual-screen handhelds.",
-                { "V0.4 · ${Library.index.games.size} GAMES" }),
+                { "V0.5 · ${Library.index.games.size} GAMES" }),
         )
     }
 
@@ -631,15 +645,13 @@ object StatsPage {
                             val sel = i == idx
                             val fill = if (!got) pal.field else if (sel) pal.acc else pal.surf
                             Box(Modifier.fillMaxSize().tap(i) { AppState.setCursor("stats", i) }) {
-                                Panel(Modifier.fillMaxSize().offset(if (sel) (-3).u else 0.u, if (sel) (-3).u else 0.u),
-                                    fill = fill, cut = 12f, stroke = if (sel) 2.4f else 1.6f, shadow = if (got) (if (sel) 7f else 3f) else 0f) {
-                                    Column(Modifier.fillMaxSize().padding(6.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                        Glyph(if (got) G.TROPHY else G.STAR, if (got) (if (sel) pal.soft else pal.acc) else pal.field, Modifier.size(36.u), shadow = got)
+                                ShapedTile("badge:" + b.id, sel, fill, cut = 12f, stroke = 1.6f, shadow = 3f, dim = !got) { round ->
+                                    Column(Modifier.fillMaxSize().padding(if (round) 10.u else 6.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                        Glyph(if (got) G.TROPHY else G.STAR, if (got) (if (sel) pal.soft else pal.acc) else pal.field, Modifier.size(if (round) 28.u else 36.u), shadow = got)
                                         Spacer(Modifier.height(4.u))
-                                        Tx(if (got) b.title else "???", 9f, pal.on(fill), head = true)
+                                        Tx(if (got) b.title else "???", if (round) 8f else 9f, pal.on(fill), head = true, maxLines = 1)
                                     }
                                 }
-                                if (sel) Box(Modifier.matchParentSize().offset((-3).u, (-3).u)) { CursorFrame() }
                             }
                         }
                     }

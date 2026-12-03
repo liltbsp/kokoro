@@ -174,6 +174,12 @@ class MainActivity : ComponentActivity() {
         syncSecondary(force = false)
         val had = AppState.hasStorage
         AppState.hasStorage = Environment.isExternalStorageManager()
+        if (AppState.hasStorage && Backup.tryRestore()) {
+            Store.load()
+            AppState.palette = Palettes.byId(Store.settings.palette)
+            Art.clear()
+            AppState.toast("WELCOME BACK · SETTINGS RESTORED")
+        } else if (AppState.hasStorage) Backup.schedule()
         Store.endSession()?.let { (id, secs) ->
             AppState.lastSession = id to secs
             val title = Library.index.byId[id]?.title ?: "GAME"
@@ -182,6 +188,7 @@ class MainActivity : ComponentActivity() {
         if (AppState.hasStorage && (!had || Library.index.games.isEmpty() || !AppState.booted)) {
             lifecycleScope.launch {
                 Library.scan(this@MainActivity)
+                Scraper.autoScrape()
                 Music.scan()
                 if (Store.settings.bgm && !Music.playing && Music.tracks.isNotEmpty()) {
                     Music.shuffle = true

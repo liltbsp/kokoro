@@ -85,6 +85,30 @@ object AppsRepo {
 // ======================================================================
 // UI sounds
 // ======================================================================
+/** Tiny tick on every cursor move so the d-pad feels physical. */
+object Haptics {
+    private val vib: android.os.Vibrator? by lazy {
+        runCatching {
+            @Suppress("DEPRECATION")
+            App.instance.getSystemService(android.os.Vibrator::class.java)
+        }.getOrNull()
+    }
+    private var last = 0L
+
+    fun tick() {
+        if (!Store.settings.haptics) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - last < 35) return
+        last = now
+        runCatching { vib?.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_TICK)) }
+    }
+
+    fun click() {
+        if (!Store.settings.haptics) return
+        runCatching { vib?.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_CLICK)) }
+    }
+}
+
 object Sfx {
     enum class S { NAV, SELECT, BACK, TOGGLE, ERROR, LAUNCH, BOOT, FAVE }
 

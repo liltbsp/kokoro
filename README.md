@@ -94,6 +94,25 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
 
 ---
 
+## What's new in 0.5
+- **Blueprint consoles**: every system folder gets a line drawing of its hardware family (handheld, clamshell, cartridge, disc, tower, hybrid, arcade, headset). They're faint on the tile and large behind the showcase, tinted to your theme.
+- **Tile shapes**: Soft Chamfer, Rounded, Circle, Squircle, Hexagon, or Random (each tile keeps its own shape). Settings → TILE SHAPE.
+- **Page turning with the d-pad and sticks**: go past the end of a row to reach the next page; go past the start to return. L1/R1 still work.
+- **Settings → SYSTEM SETTINGS** opens the real Android settings.
+- **Smoother feel**:
+  - Tiles lift with a spring and colours ease between states.
+  - Pages slide when you turn them, and folders zoom in and out when you open or leave them.
+  - A haptic tick on every move (Settings → HAPTICS).
+  - Faster stick repeat.
+  - The showcase no longer recomposes every frame.
+- **Faster in and out**: LAUNCH SPEED (0.6s, 1s or 1.5s; default 1s), a shorter boot, and the option to turn the boot animation off.
+- **Your setup survives updates**:
+  - Settings, favourites, stats, sorting, pins, hidden items and your iiDB key back up to `Kokoro/kokoro-backup.json`.
+  - That backup is restored automatically after a reinstall.
+  - Custom app icons now live in `Kokoro/icons`.
+  - Art is stored next to your ROMs, so it was never lost.
+- **Auto art**: after a scan, new games get their art fetched quietly in the background. Misses are remembered in `Kokoro/scrape-misses.txt` so they aren't retried.
+
 ## What's new in 0.4
 
 - **The bottom screen belongs to KOKORO.** It now runs a real activity on the second display, registered as that display's home (SECONDARY_HOME). With KOKORO set as the default home app, the stock launcher can't take it over, and KOKORO takes the screen back every time you return.

@@ -1,6 +1,9 @@
 package com.themerchdept.kokoro
+
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.animation.togetherWith
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -76,7 +79,7 @@ fun GridWindow() {
             Column(Modifier.fillMaxSize().padding(horizontal = 18.u, vertical = 14.u)) {
                 StatusBar()
                 Spacer(Modifier.height(10.u))
-                Box(Modifier.weight(1f).fillMaxWidth()) { PageGrid() }
+                PageSwap(Modifier.weight(1f).fillMaxWidth()) { PageGrid(it) }
                 Spacer(Modifier.height(8.u))
                 HintBar()
             }
@@ -100,15 +103,34 @@ fun ShowWindow() {
         if (AppState.booted) Backdrop()
         Ambient(grid = false)
         if (AppState.booted) {
-            Box(Modifier.fillMaxSize().padding(horizontal = 30.u, vertical = 24.u).swipeNav()) { PageShow() }
+            PageSwap(Modifier.fillMaxSize().padding(horizontal = 30.u, vertical = 24.u).swipeNav()) { PageShow(it) }
         } else BootShow()
         if (AppState.launching != null) Loaders.Overlay(big = true)
     }
 }
 
+/** Opening a folder zooms in a touch, backing out zooms out — instead of a hard cut. */
 @Composable
-private fun PageGrid() {
-    when (val p = AppState.page) {
+private fun PageSwap(modifier: Modifier, content: @Composable (Page) -> Unit) {
+    val depth = remember { intArrayOf(AppState.stack.size) }
+    androidx.compose.animation.AnimatedContent(
+        targetState = AppState.page,
+        modifier = modifier,
+        contentKey = { it.key },
+        transitionSpec = {
+            val forward = AppState.stack.size >= depth[0]
+            depth[0] = AppState.stack.size
+            val from = if (forward) 0.94f else 1.06f
+            (androidx.compose.animation.fadeIn(tween(170)) + androidx.compose.animation.scaleIn(tween(200), initialScale = from)) togetherWith
+                androidx.compose.animation.fadeOut(tween(110))
+        },
+        label = "pageSwap",
+    ) { p -> content(p) }
+}
+
+@Composable
+private fun PageGrid(page: Page) {
+    when (val p = page) {
         Page.Home -> HomePage.Grid()
         is Page.Games -> GamesPage.Grid(p)
         Page.Apps -> AppsPage.Grid()
@@ -121,8 +143,8 @@ private fun PageGrid() {
 }
 
 @Composable
-private fun PageShow() {
-    when (val p = AppState.page) {
+private fun PageShow(page: Page) {
+    when (val p = page) {
         Page.Home -> HomePage.Show()
         is Page.Games -> GamesPage.Show(p)
         Page.Apps -> AppsPage.Show()
@@ -257,7 +279,7 @@ private fun BoxScope.BadgePopup(b: Badge) {
 @Composable
 private fun bootProgress(): Float {
     val tr = rememberInfiniteTransition(label = "boot")
-    val t by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart), label = "bootT")
+    val t by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart), label = "bootT")
     return t
 }
 
@@ -277,7 +299,7 @@ fun BoxScope.BootShow() {
         Row(horizontalArrangement = Arrangement.spacedBy(10.u)) {
             Chip("DUAL SCREEN", pal.surf, 12f)
             Chip(pal.theme, pal.soft, 12f)
-            Chip("V0.4", pal.ink, 12f)
+            Chip("V0.5", pal.ink, 12f)
         }
         Spacer(Modifier.height(22.u))
         SegMeter(16, (t * 17).toInt().coerceAtMost(16), segW = 14f, segH = 20f, gap = 5f, rising = false)

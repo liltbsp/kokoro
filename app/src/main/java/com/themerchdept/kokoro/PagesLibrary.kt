@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -51,20 +52,21 @@ data class Tile(
     val open: () -> Unit,
 )
 
-/** The selected-tile cursor: blinking accent brackets around a lifted tile. */
+/** The selected-tile cursor: a softly pulsing accent outline around a lifted tile. */
 @Composable
-fun BoxScope.CursorFrame() {
+fun BoxScope.CursorFrame(shape: androidx.compose.ui.graphics.Shape? = null) {
     val pal = LocalPal.current
     val tr = rememberInfiniteTransition(label = "cursor")
-    val a by tr.animateFloat(1f, 0.3f, infiniteRepeatable(tween(520), RepeatMode.Reverse), label = "cursorA")
+    val a by tr.animateFloat(1f, 0.5f, infiniteRepeatable(tween(760), RepeatMode.Reverse), label = "cursorA")
     val ext = 5.u
     val cut = 16.u
     val sw = 3.u
+    val sh = shape ?: SoftChamfer(cut, cut)
     Box(
         Modifier.matchParentSize().drawBehind {
             val e = ext.toPx()
             translate(-e, -e) {
-                val o = SoftChamfer(cut, cut).createOutline(Size(size.width + 2 * e, size.height + 2 * e), layoutDirection, this)
+                val o = sh.createOutline(Size(size.width + 2 * e, size.height + 2 * e), layoutDirection, this)
                 drawOutline(o, pal.acc.copy(alpha = a), style = Stroke(sw.toPx()))
             }
         }
@@ -169,7 +171,7 @@ object HomePage {
             Notice(G.CART, "FILE ACCESS NEEDED", "Kokoro needs 'All files access' to find your ROM folders and music.", "A" to "GRANT ACCESS")
             return
         }
-        val tiles = tiles()
+        val tiles = remember(Library.index, Store.favorites, Store.stats.size, Store.pinned, Store.orders, AppsRepo.apps.size, Music.tracks.size, Store.unlocked.size, Store.hidden) { tiles() }
         val idx = AppState.cursor("home").coerceIn(0, (tiles.size - 1).coerceAtLeast(0))
         val page = idx / PER
         val pages = (tiles.size + PER - 1) / PER
@@ -182,13 +184,15 @@ object HomePage {
                     )
                 }
             }
-            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.u)) {
-                for (r in 0 until 3) {
-                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.u)) {
-                        for (c in 0 until COLS) {
-                            val i = page * PER + r * COLS + c
-                            Box(Modifier.weight(1f).fillMaxHeight()) {
-                                tiles.getOrNull(i)?.let { HomeTile(it, i, i == idx, pal.tiles[i % pal.tiles.size]) }
+            PageSlide(page, Modifier.weight(1f).fillMaxWidth()) { pg ->
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.u)) {
+                    for (r in 0 until 3) {
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.u)) {
+                            for (c in 0 until COLS) {
+                                val i = pg * PER + r * COLS + c
+                                Box(Modifier.weight(1f).fillMaxHeight()) {
+                                    tiles.getOrNull(i)?.let { HomeTile(it, i, i == idx, pal.tiles[i % pal.tiles.size]) }
+                                }
                             }
                         }
                     }
@@ -211,27 +215,35 @@ object HomePage {
         Box(Modifier.fillMaxSize().sortable(i, held, start = { AppState.setCursor("home", i); startSort() }) {
             if (AppState.cursor("home") == i) t.open() else { AppState.setCursor("home", i); Sfx.play(Sfx.S.NAV) }
         }) {
-            Panel(
-                Modifier.fillMaxSize().offset(if (sel) (-3).u else 0.u, if (sel) (-3).u else 0.u),
-                fill = fill, cut = 14f, stroke = if (sel) 2.6f else 2f, shadow = if (sel) 8f else 4f,
-            ) {
-                Tx("%02d".format(i + 1), 10f, fg, modifier = Modifier.align(Alignment.TopStart).padding(8.u))
-                t.count?.let { n ->
-                    Tx("$n", 9f, fg, modifier = Modifier.align(Alignment.TopEnd).padding(8.u))
+            ShapedTile(t.key, sel, fill, stroke = 2f, shadow = 4f) { round ->
+                // system folders get their hardware drawing as a faint backdrop
+                if (t.key.startsWith("sys:")) ConsoleArt.res(t.key.removePrefix("sys:"))?.let { r ->
+                    ConsoleImage(r, alpha = 0.26f, tint = fg, modifier = Modifier.matchParentSize().padding(if (round) 14.u else 6.u))
                 }
-                Box(Modifier.align(Alignment.Center).padding(top = 4.u, bottom = 12.u)) {
+                val glyphOrCode: @Composable (Float) -> Unit = { sz ->
                     if (t.app != null) {
-                        AppsRepo.icon(t.app)?.let { Image(it, null, Modifier.size(52.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(46.u))
+                        AppsRepo.icon(t.app)?.let { Image(it, null, Modifier.size((sz + 2f).u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size((sz - 4f).u))
                     } else if (t.glyph != null) {
                         val gf = if (fill == pal.acc || fill == pal.ink) pal.soft else if (fill == pal.soft) pal.surf else pal.acc
-                        Glyph(t.glyph, gf, Modifier.size(50.u))
+                        Glyph(t.glyph, gf, Modifier.size(sz.u))
                     } else {
-                        Tx(t.code ?: "", if ((t.code ?: "").length > 3) 22f else 28f, fg, head = true)
+                        Tx(t.code ?: "", if ((t.code ?: "").length > 3) sz * 0.44f else sz * 0.56f, fg, head = true)
                     }
                 }
-                Tx(t.label, 12f, fg, head = true, modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.u, bottom = 6.u))
+                if (round) {
+                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                        glyphOrCode(40f)
+                        Spacer(Modifier.height(3.u))
+                        Tx(t.label, 10f, fg, head = true, maxLines = 1)
+                        t.count?.let { Tx("$it", 8f, fg) }
+                    }
+                } else {
+                    Tx("%02d".format(i + 1), 10f, fg, modifier = Modifier.align(Alignment.TopStart).padding(8.u))
+                    t.count?.let { n -> Tx("$n", 9f, fg, modifier = Modifier.align(Alignment.TopEnd).padding(8.u)) }
+                    Box(Modifier.align(Alignment.Center).padding(top = 4.u, bottom = 12.u)) { glyphOrCode(50f) }
+                    Tx(t.label, 12f, fg, head = true, modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.u, bottom = 6.u))
+                }
             }
-            if (sel) Box(Modifier.matchParentSize().offset((-3).u, (-3).u)) { CursorFrame() }
             if (held) Chip("MOVE", pal.ink, 9f, modifier = Modifier.align(Alignment.TopCenter).offset(0.u, (-10).u))
         }
     }
@@ -442,8 +454,10 @@ object GamesPage {
                 Spacer(Modifier.weight(1f))
                 PagerChip(page, pages)
             }
+            PageSlide(page, Modifier.weight(PER.toFloat()).fillMaxWidth()) { pg ->
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.u)) {
             for (r in 0 until PER) {
-                val i = page * PER + r
+                val i = pg * PER + r
                 val g = list.getOrNull(i)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (g != null) {
@@ -467,6 +481,8 @@ object GamesPage {
                         }
                     }
                 }
+            }
+            }
             }
         }
     }
