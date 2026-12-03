@@ -1,6 +1,7 @@
 package com.themerchdept.kokoro
 
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -197,10 +198,10 @@ fun StatusBar() {
     Row(
         Modifier.fillMaxWidth().height(26.u).pointerInput(Unit) {
             // pull down on the status bar = notification centre, like a phone
-            androidx.compose.foundation.gestures.detectVerticalDragGestures(
+            detectVerticalDragGestures(
                 onDragStart = { pull = 0f },
                 onDragEnd = { if (pull > 40f) Notifs.toggle() },
-                onVerticalDrag = { _, d -> pull += d },
+                onVerticalDrag = { _: androidx.compose.ui.input.pointer.PointerInputChange, d: Float -> pull += d },
             )
         },
         verticalAlignment = Alignment.CenterVertically,
