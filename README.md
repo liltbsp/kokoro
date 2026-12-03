@@ -96,6 +96,33 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
 
 ## What's new in 0.5
 - **Blueprint consoles**: every system folder gets a line drawing of its hardware family (handheld, clamshell, cartridge, disc, tower, hybrid, arcade, headset). They're faint on the tile and large behind the showcase, tinted to your theme.
+- **Dock**: 5 app slots along the bottom of the top screen.
+  - Add an app with X on it → ADD TO DOCK (works from Apps or Home).
+  - Tap to open. R2 puts the cursor on the dock: left/right to choose, A to open, L1/R1 to reorder, B to leave.
+- **Quickstep is gone for good**:
+  - The bottom screen is now registered in the only way Android accepts for a second-screen home. The old setup made Android silently fall back to Quickstep.
+  - The home button on either screen takes you to the first page of KOKORO's home grid, closing any menus.
+  - If KOKORO isn't your default home app, it asks once with Android's one-tap dialog.
+- **Notifications, KOKORO style**:
+  - Grant access once (Settings → NOTIFICATIONS).
+  - Every app's notifications then show up as:
+    - a bell with a count in the status bar;
+    - a notification centre, opened by pulling down on the status bar, tapping the bell, or from the START menu (A opens, X clears one, Y clears all);
+    - pop-up banners on the top screen (can be turned off);
+    - count badges on app tiles and the dock.
+- **Choose your art (iiDB)**: on any game, press X → CHOOSE ART & VIDEO.
+  - You can browse every cover, screenshot, hero, logo and video iiDB has, grouped by type (L1/R1 switches type).
+  - The top screen previews your selection large.
+  - A uses it in its natural slot, and Y uses any image as the cover.
+- **No more banner covers**:
+  - Auto-scraping now prefers plain box art over iiSU's bordered `iisu_boxart`.
+  - Settings → REDO COVERS (NO BANNERS) replaces the covers you already have in one pass.
+- **Covers fill their frame** (cropped to fit instead of letterboxed).
+- **Gameplay video**:
+  - The bottom-right panel of the game showcase is bigger, and plays a muted, looping clip when one exists.
+  - It looks for clips in `<system>/media/videos/<rom>.mp4`, ES-DE's `downloaded_media/<system>/videos`, or ones downloaded from iiDB.
+  - Without a clip, it shows the screenshot.
+- **Icons per page**: Settings → ICONS PER PAGE, from 3×2 (6) up to 6×4 (24) for Home and Apps.
 - **Tile shapes**: Soft Chamfer, Rounded, Circle, Squircle, Hexagon, or Random (each tile keeps its own shape). Settings → TILE SHAPE.
 - **Page turning with the d-pad and sticks**: go past the end of a row to reach the next page; go past the start to return. L1/R1 still work.
 - **Settings → SYSTEM SETTINGS** opens the real Android settings.

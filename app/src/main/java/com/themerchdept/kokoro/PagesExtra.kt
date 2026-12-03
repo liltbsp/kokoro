@@ -42,8 +42,8 @@ import kotlin.math.sin
 // APPS
 // ======================================================================
 object AppsPage {
-    private const val COLS = 4
-    private const val PER = 12
+    private val COLS get() = GridSize.cols
+    private val PER get() = GridSize.per
 
     fun startSort() {
         val apps = AppsRepo.ordered()
@@ -71,7 +71,7 @@ object AppsPage {
         Column(Modifier.fillMaxSize()) {
             PageSlide(page, Modifier.weight(1f)) { pg ->
               Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.u)) {
-                for (r in 0 until 3) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.u)) {
+                for (r in 0 until GridSize.rows) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (GridSize.per > 12) 9.u else 12.u)) {
                     for (c in 0 until COLS) {
                         val i = pg * PER + r * COLS + c
                         Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -81,10 +81,11 @@ object AppsPage {
                                     if (AppState.cursor("apps") == i) AppState.launchApp(app) else { AppState.setCursor("apps", i); Sfx.play(Sfx.S.NAV) }
                                 }) {
                                     ShapedTile("app:" + app.id, sel, if (sel) pal.acc else pal.surf, cut = 12f, stroke = 1.8f, shadow = 3f) { round ->
+                                        with(Notifs) { Dot(app.pkg) }
                                         Column(Modifier.fillMaxSize().padding(if (round) 14.u else 8.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                            AppsRepo.icon(app)?.let { Image(it, null, Modifier.size(if (round) 40.u else 46.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(40.u))
+                                            AppsRepo.icon(app)?.let { Image(it, null, Modifier.size((if (round) 40f else 46f).times(GridSize.scale).u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(40.u))
                                             Spacer(Modifier.height(if (round) 3.u else 6.u))
-                                            Tx(app.label.uppercase(), if (round) 8f else 9f, pal.on(if (sel) pal.acc else pal.surf), maxLines = 1, align = TextAlign.Center)
+                                            Tx(app.label.uppercase(), (if (round) 8f else 9f) * GridSize.scale.coerceAtLeast(0.85f), pal.on(if (sel) pal.acc else pal.surf), maxLines = 1, align = TextAlign.Center)
                                         }
                                     }
                                 }
@@ -382,6 +383,12 @@ object ConfigPage {
                 change = { d -> Store.update { it.copy(loader = ((it.loader + 1 + d).mod(Loaders.names.size + 1)) - 1) } }),
             Opt("AMBIENT MOTION", "Little shooting stars, sparkles and orbits drifting around the edges.",
                 { if (Store.settings.ambient) "ON" else "OFF" }, change = { Store.update { it.copy(ambient = !it.ambient) } }),
+            Opt("ICONS PER PAGE", "How many tiles fit on a page of Home and Apps.",
+                { GridSize.label(Store.settings.gridSize.coerceIn(0, GridSize.sizes.lastIndex)) },
+                change = { d ->
+                    Store.update { it.copy(gridSize = (it.gridSize + d).mod(GridSize.sizes.size)) }
+                    AppState.setCursor("home", 0); AppState.setCursor("apps", 0)
+                }),
             Opt("TILE SHAPE", "Shape of the tiles on Home, Apps and Badges. RANDOM gives every tile its own shape (it stays put).",
                 { TileShapes.names[Store.settings.shape.coerceIn(0, TileShapes.COUNT - 1)] },
                 change = { d -> Store.update { it.copy(shape = (it.shape + d).mod(TileShapes.COUNT)) } }),
@@ -409,6 +416,8 @@ object ConfigPage {
                 }),
             Opt("SCRAPE MISSING ART", "Download art for every game without a cover: iiDB first (if your key is set), then the libretro thumbnail database. Press again to stop.",
                 { if (Scraper.running) "${Scraper.done}/${Scraper.total}" else "" }, press = { Scraper.scrapeMissing() }),
+            Opt("REDO COVERS (NO BANNERS)", "Re-download every cover from iiDB as plain box art, replacing the versions with the system banner. Press again to stop.",
+                { if (Scraper.running) "${Scraper.done}/${Scraper.total}" else "" }, press = { Scraper.redoCovers() }),
             Opt("AUTO ART FOR NEW GAMES", "After every scan, quietly fetch art for games that don't have any yet. Games with no match are remembered so they aren't retried.",
                 { if (Store.settings.autoScrape) "ON" else "OFF" }, change = { Store.update { it.copy(autoScrape = !it.autoScrape) } }),
             Opt("BACKUP", "Settings, favourites, stats, sorting, pins and your iiDB key are saved to Kokoro/kokoro-backup.json and restored automatically after a reinstall.",
@@ -431,9 +440,14 @@ object ConfigPage {
             Opt("RESCAN LIBRARY", "Look for new games and art.", { "" }, press = { AppState.rescan() }),
             Opt("FILE ACCESS", "Needed to read ROMs and music anywhere on the device.",
                 { if (AppState.hasStorage) "GRANTED" else "NEEDED" }, press = { AppState.requestStorage() }),
+            Opt("NOTIFICATIONS", "Let KOKORO read notifications so they show in its bell, pop-ups and app badges instead of Android's shade. Press A to grant access.",
+                { if (Notifs.hasAccess()) "ON · ${Notifs.count}" else "NEEDS ACCESS" }, press = { if (Notifs.hasAccess()) Notifs.toggle() else Notifs.requestAccess() }),
+            Opt("NOTIFICATION POP-UPS", "Show a banner on the showcase screen when something new arrives.",
+                { if (Store.settings.notifPopups) "ON" else "OFF" }, change = { Store.update { it.copy(notifPopups = !it.notifPopups) } }),
             Opt("SYSTEM SETTINGS", "Open the Thor's real Android settings.", { "" },
                 press = { AppState.openSystemSettings() }),
-            Opt("SET AS HOME SCREEN", "Make Kokoro what the home button opens.", { "" },
+            Opt("SET AS HOME SCREEN", "Make Kokoro the home app. Required so the home button — and the bottom screen — never fall back to Quickstep.",
+                { if (AppState.activityRef?.get()?.isDefaultHome() == true) "DONE" else "NOT YET" },
                 press = { AppState.activityRef?.get()?.openHomeSettings() }),
             Opt("ABOUT", "Kokoro · a Flat Y2K launcher built for the AYN Thor and other dual-screen handhelds.",
                 { "V0.5 · ${Library.index.games.size} GAMES" }),

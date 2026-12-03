@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -114,8 +117,8 @@ fun PagerChip(page: Int, pages: Int, modifier: Modifier = Modifier) {
 // HOME
 // ======================================================================
 object HomePage {
-    private const val COLS = 4
-    private const val PER = 12
+    private val COLS get() = GridSize.cols
+    private val PER get() = GridSize.per
 
     fun tiles(): List<Tile> {
         val lib = Library.index
@@ -185,9 +188,10 @@ object HomePage {
                 }
             }
             PageSlide(page, Modifier.weight(1f).fillMaxWidth()) { pg ->
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.u)) {
-                    for (r in 0 until 3) {
-                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.u)) {
+                val gap = if (GridSize.per > 12) 10 else 14
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap.u)) {
+                    for (r in 0 until GridSize.rows) {
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap.u)) {
                             for (c in 0 until COLS) {
                                 val i = pg * PER + r * COLS + c
                                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -216,6 +220,7 @@ object HomePage {
             if (AppState.cursor("home") == i) t.open() else { AppState.setCursor("home", i); Sfx.play(Sfx.S.NAV) }
         }) {
             ShapedTile(t.key, sel, fill, stroke = 2f, shadow = 4f) { round ->
+                t.app?.let { with(Notifs) { Dot(it.pkg) } }
                 // system folders get their hardware drawing as a faint backdrop
                 if (t.key.startsWith("sys:")) ConsoleArt.res(t.key.removePrefix("sys:"))?.let { r ->
                     ConsoleImage(r, alpha = 0.26f, tint = fg, modifier = Modifier.matchParentSize().padding(if (round) 14.u else 6.u))
@@ -230,18 +235,19 @@ object HomePage {
                         Tx(t.code ?: "", if ((t.code ?: "").length > 3) sz * 0.44f else sz * 0.56f, fg, head = true)
                     }
                 }
+                val k = GridSize.scale
                 if (round) {
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        glyphOrCode(40f)
+                        glyphOrCode(40f * k)
                         Spacer(Modifier.height(3.u))
-                        Tx(t.label, 10f, fg, head = true, maxLines = 1)
-                        t.count?.let { Tx("$it", 8f, fg) }
+                        Tx(t.label, 10f * k, fg, head = true, maxLines = 1)
+                        if (k >= 1f) t.count?.let { Tx("$it", 8f, fg) }
                     }
                 } else {
-                    Tx("%02d".format(i + 1), 10f, fg, modifier = Modifier.align(Alignment.TopStart).padding(8.u))
+                    if (k >= 0.85f) Tx("%02d".format(i + 1), 10f, fg, modifier = Modifier.align(Alignment.TopStart).padding(8.u))
                     t.count?.let { n -> Tx("$n", 9f, fg, modifier = Modifier.align(Alignment.TopEnd).padding(8.u)) }
-                    Box(Modifier.align(Alignment.Center).padding(top = 4.u, bottom = 12.u)) { glyphOrCode(50f) }
-                    Tx(t.label, 12f, fg, head = true, modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.u, bottom = 6.u))
+                    Box(Modifier.align(Alignment.Center).padding(top = 4.u, bottom = 12.u)) { glyphOrCode(50f * k) }
+                    Tx(t.label, 12f * k, fg, head = true, maxLines = 1, modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.u, bottom = 6.u, end = 6.u))
                 }
             }
             if (held) Chip("MOVE", pal.ink, 9f, modifier = Modifier.align(Alignment.TopCenter).offset(0.u, (-10).u))
@@ -487,6 +493,23 @@ object GamesPage {
         }
     }
 
+    /** Looping, muted gameplay clip when one exists, otherwise the screenshot — always filling the frame. */
+    @Composable
+    private fun GameMedia(g: Game, shot: ImageBitmap?, modifier: Modifier) {
+        val pal = LocalPal.current
+        val video = remember(g.id, Art.version) { Art.findVideo(g) }
+        var playing by remember(g.id, Art.version) { mutableStateOf(false) }
+        Panel(modifier.tap("media") { GameMenu.open(g) }, fill = pal.ink, cut = 14f, stroke = 2.4f, shadow = 7f) {
+            val clip = Modifier.fillMaxSize().padding(3.u).clip(SoftChamfer(12.u, 11.u))
+            if (shot != null) Image(shot, null, contentScale = ContentScale.Crop, modifier = clip)
+            else Box(clip) { Glyph(G.PAD, pal.ink2, Modifier.align(Alignment.Center).size(46.u), shadow = false) }
+            if (video != null) {
+                Box(clip.graphicsLayer { alpha = if (playing) 1f else 0f }) { LoopVideo(video.absolutePath, onReady = { playing = it }) }
+            }
+            if (video != null) Chip(if (playing) "PLAYING" else "VIDEO", pal.acc, 8f, modifier = Modifier.align(Alignment.TopStart).padding(8.u))
+        }
+    }
+
     @Composable
     fun Show(p: Page.Games) {
         val pal = LocalPal.current
@@ -506,7 +529,7 @@ object GamesPage {
                 ArtOrPlaceholder(
                     cover ?: shot, sys?.code ?: "", g.title,
                     Modifier.fillMaxHeight().aspectRatio(0.8f).padding(top = 8.u, bottom = 14.u, end = 10.u).tap("cover") { GameMenu.open(g) },
-                    cut = 22f, fit = cover != null,
+                    cut = 22f, fit = false,
                 )
                 Spacer(Modifier.width(26.u))
                 Column(Modifier.weight(1f).fillMaxHeight().padding(top = 10.u)) {
@@ -516,34 +539,29 @@ object GamesPage {
                         if (Store.isFav(g.id)) Glyph(G.STAR, pal.acc, Modifier.size(22.u))
                     }
                     Spacer(Modifier.height(14.u))
-                    Tx(g.title.uppercase(), 34f, head = true, maxLines = 3)
-                    Spacer(Modifier.height(12.u))
+                    Tx(g.title.uppercase(), 30f, head = true, maxLines = 2)
+                    Spacer(Modifier.height(10.u))
                     Row(horizontalArrangement = Arrangement.spacedBy(20.u)) {
                         StatBlock("PLAYED", "${st.plays}×")
                         StatBlock("TIME", fmtDuration(st.seconds))
                         StatBlock("LAST", fmtAgo(st.last))
                     }
-                    Spacer(Modifier.height(14.u))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Chip((emu?.name ?: "NO EMULATOR") + (if (emu?.mode == LaunchMode.RETROARCH) " · ${sys?.core?.uppercase() ?: ""}" else ""), if (installed) pal.surf else pal.ink, 10f)
-                        if (!installed) {
-                            Spacer(Modifier.width(8.u))
-                            Tx("NOT INSTALLED · X TO CHANGE", 9f, pal.acc, spacing = 1f)
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Panel(Modifier.tap("play") { AppState.launchGame(g) }, fill = pal.acc, stroke = 2.6f, shadow = 7f, shape = Pill) {
-                            Row(Modifier.padding(horizontal = 26.u, vertical = 12.u), verticalAlignment = Alignment.CenterVertically) {
-                                KeyBadge("A", 22f)
-                                Spacer(Modifier.width(12.u))
-                                Tx("PLAY", 30f, pal.on(pal.acc), head = true)
+                    Spacer(Modifier.height(12.u))
+                    Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.u)) {
+                            Chip((emu?.name ?: "NO EMULATOR") + (if (emu?.mode == LaunchMode.RETROARCH) " · ${sys?.core?.uppercase() ?: ""}" else ""), if (installed) pal.surf else pal.ink, 9f)
+                            if (!installed) Tx("NOT INSTALLED · X TO CHANGE", 8f, pal.acc, spacing = 1f)
+                            Panel(Modifier.tap("play") { AppState.launchGame(g) }, fill = pal.acc, stroke = 2.6f, shadow = 7f, shape = Pill) {
+                                Row(Modifier.padding(horizontal = 16.u, vertical = 9.u), verticalAlignment = Alignment.CenterVertically) {
+                                    KeyBadge("A", 18f)
+                                    Spacer(Modifier.width(8.u))
+                                    Tx("PLAY", 22f, pal.on(pal.acc), head = true)
+                                }
                             }
                         }
-                        Spacer(Modifier.weight(1f))
-                        if (shot != null && cover != null) {
-                            ArtOrPlaceholder(shot, "", "", Modifier.width(220.u).aspectRatio(4f / 3f), cut = 12f)
-                        }
+                        Spacer(Modifier.width(12.u))
+                        // gameplay video (or screenshot), big, bottom-right
+                        GameMedia(g, shot, Modifier.fillMaxHeight().aspectRatio(4f / 3f).padding(bottom = 4.u))
                     }
                     Spacer(Modifier.height(16.u))
                 }

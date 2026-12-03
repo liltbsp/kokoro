@@ -67,6 +67,8 @@ object AppState {
     var menuIdx by mutableIntStateOf(0)
     var appMenu by mutableStateOf<AppEntry?>(null)
     var appMenuIdx by mutableIntStateOf(0)
+    /** -1 = dock not focused, otherwise the selected dock slot. */
+    var dockFocus by mutableIntStateOf(-1)
     var launching by mutableStateOf<String?>(null)
     /** Direction of the last page turn (+1 forward, -1 back) for the slide animation. */
     var pageDir = 1
@@ -105,10 +107,19 @@ object AppState {
         return true
     }
 
+    /** Home button: drop everything and land on the first page of the home grid. */
     fun goHome() {
+        if (Sorter.active) Sorter.end()
         while (stack.size > 1) stack.removeAt(stack.lastIndex)
         quick = false
         menuGame = null
+        appMenu = null
+        dockFocus = -1
+        pendingBadge = null
+        ArtBrowser.dismiss()
+        Notifs.dismissCenter()
+        pageDir = -1
+        setCursor("home", 0)
     }
 
     fun toast(msg: String) {
@@ -264,10 +275,14 @@ object AppState {
             }
             return
         }
+        if (ArtBrowser.isOpen) { ArtBrowser.onAct(a); return }
+        if (Notifs.open) { Notifs.onAct(a); return }
         if (Sorter.active) { Sorter.onAct(a); return }
         if (menuGame != null) { GameMenu.onAct(a); return }
         if (appMenu != null) { AppMenu.onAct(a); return }
         if (quick) { QuickMenu.onAct(a); return }
+        if (dockFocus >= 0) { Dock.onAct(a); return }
+        if (a == Act.R2) { Dock.focus(); return }
         if (a == Act.L2) {
             when (val p = page) {
                 Page.Home -> HomePage.startSort()

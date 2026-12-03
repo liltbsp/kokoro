@@ -3,6 +3,7 @@ package com.themerchdept.kokoro
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.animation.togetherWith
 
 import androidx.compose.animation.core.LinearEasing
@@ -86,6 +87,8 @@ fun GridWindow() {
             if (AppState.quick) QuickMenu.View()
             AppState.menuGame?.let { GameMenu.View(it) }
             AppState.appMenu?.let { AppMenu.View(it) }
+            if (ArtBrowser.isOpen) ArtBrowser.Grid()
+            if (Notifs.open) Notifs.Center()
             AppState.pendingBadge?.let { BadgePopup(it) }
             Toast()
         } else BootGrid()
@@ -102,9 +105,15 @@ fun ShowWindow() {
         FrameLine(inset = 10f, cut = 22f, alpha = 0.5f)
         if (AppState.booted) Backdrop()
         Ambient(grid = false)
-        if (AppState.booted) {
-            PageSwap(Modifier.fillMaxSize().padding(horizontal = 30.u, vertical = 24.u).swipeNav()) { PageShow(it) }
+        if (AppState.booted && ArtBrowser.isOpen) {
+            with(ArtBrowser) { Preview() }
+        } else if (AppState.booted) {
+            Column(Modifier.fillMaxSize().padding(start = 30.u, end = 30.u, top = 24.u, bottom = 8.u)) {
+                PageSwap(Modifier.weight(1f).fillMaxWidth().swipeNav()) { PageShow(it) }
+                Dock.Bar()
+            }
         } else BootShow()
+        if (AppState.booted) with(Notifs) { Banner() }
         if (AppState.launching != null) Loaders.Overlay(big = true)
     }
 }
@@ -168,7 +177,7 @@ private fun titleFor(p: Page): String = when (p) {
 }
 
 private fun hintsFor(p: Page): List<Pair<String, String>> = when (p) {
-    Page.Home -> listOf("A" to "OPEN", "X" to "SEARCH", "Y" to "APPS", "L2" to "SORT")
+    Page.Home -> listOf("A" to "OPEN", "X" to "SEARCH", "Y" to "APPS", "L2" to "SORT", "R2" to "DOCK")
     is Page.Games -> listOf("A" to "PLAY", "Y" to "FAVE", "X" to "OPTIONS", "L2" to "SORT")
     Page.Apps -> listOf("A" to "OPEN", "X" to "OPTIONS", "L2" to "SORT", "B" to "BACK")
     Page.Search -> listOf("A" to "TYPE", "X" to "DELETE", "Y" to "SPACE", "B" to "BACK")
@@ -184,7 +193,18 @@ private fun hintsFor(p: Page): List<Pair<String, String>> = when (p) {
 @Composable
 fun StatusBar() {
     val pal = LocalPal.current
-    Row(Modifier.fillMaxWidth().height(26.u), verticalAlignment = Alignment.CenterVertically) {
+    var pull by remember { mutableStateOf(0f) }
+    Row(
+        Modifier.fillMaxWidth().height(26.u).pointerInput(Unit) {
+            // pull down on the status bar = notification centre, like a phone
+            androidx.compose.foundation.gestures.detectVerticalDragGestures(
+                onDragStart = { pull = 0f },
+                onDragEnd = { if (pull > 40f) Notifs.toggle() },
+                onVerticalDrag = { _, d -> pull += d },
+            )
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Chip("KOKORO", pal.acc, 10f, head = true)
         Spacer(Modifier.width(8.u))
         Chip(titleFor(AppState.page), pal.surf, 9.5f)
@@ -197,6 +217,8 @@ fun StatusBar() {
             Glyph(G.NOTE, pal.soft, Modifier.size(16.u), shadow = false)
             Spacer(Modifier.width(10.u))
         }
+        Notifs.Bell()
+        Spacer(Modifier.width(12.u))
         val bat = AppState.battery
         if (bat >= 0) {
             SegMeter(5, ((bat + 10) / 20).coerceIn(0, 5), segW = 5f, segH = 12f, gap = 2f, rising = false,
@@ -212,7 +234,7 @@ fun StatusBar() {
 @Composable
 fun HintBar() {
     Row(Modifier.fillMaxWidth().height(18.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.u)) {
-        hintsFor(AppState.page).forEach { (k, l) -> Hint(k, l) }
+        (if (AppState.dockFocus >= 0) listOf("A" to "OPEN", "X" to "OPTIONS", "L1/R1" to "MOVE", "B" to "LEAVE DOCK") else hintsFor(AppState.page)).forEach { (k, l) -> Hint(k, l) }
         Spacer(Modifier.weight(1f))
         Barcode(54f, 12f, 7)
     }

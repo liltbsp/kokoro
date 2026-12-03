@@ -35,13 +35,17 @@ data class Settings(
     val haptics: Boolean = true,
     /** Fetch art for newly found games automatically after a scan (needs an iiDB key or uses libretro). */
     val autoScrape: Boolean = true,
+    /** Icons per page on Home and Apps: index into Grid.sizes (default 4×3). */
+    val gridSize: Int = 2,
+    /** Banner on the showcase screen when a notification arrives. */
+    val notifPopups: Boolean = true,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("palette", palette); put("swap", swap); put("gameDisplay", gameDisplay)
         put("nintendo", nintendo); put("sounds", sounds); put("bgm", bgm); put("romsRoot", romsRoot)
         put("loader", loader); put("ambient", ambient)
         put("shape", shape); put("launchSpeed", launchSpeed); put("bootAnim", bootAnim)
-        put("haptics", haptics); put("autoScrape", autoScrape)
+        put("haptics", haptics); put("autoScrape", autoScrape); put("gridSize", gridSize); put("notifPopups", notifPopups)
         put("emuFor", JSONObject().apply { emuFor.forEach { (k, v) -> put(k, v) } })
     }
 
@@ -65,6 +69,8 @@ data class Settings(
                 bootAnim = o.optBoolean("bootAnim", true),
                 haptics = o.optBoolean("haptics", true),
                 autoScrape = o.optBoolean("autoScrape", true),
+                gridSize = o.optInt("gridSize", 2),
+                notifPopups = o.optBoolean("notifPopups", true),
             )
         }
     }
@@ -98,6 +104,11 @@ object Store {
         private set
     var iidbKey by mutableStateOf("")
         private set
+    /** Up to 5 apps on the dock along the bottom of the showcase screen ("pkg/activity"). */
+    var dock by mutableStateOf<List<String>>(emptyList())
+        private set
+    const val DOCK_SIZE = 5
+
     /** Hidden apps ("app:pkg/activity") and games (game id). */
     var hidden by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -139,6 +150,7 @@ object Store {
             buildMap { o.keys().forEach { k -> val a = o.getJSONArray(k); put(k, (0 until a.length()).map { a.getString(it) }) } }
         }.getOrDefault(emptyMap())
         iidbKey = prefs.getString("iidbKey", "") ?: ""
+        dock = runCatching { JSONArray(prefs.getString("dock", "[]")).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
         hidden = prefs.getStringSet("hidden", emptySet())?.toSet() ?: emptySet()
         if (iidbKey.isEmpty()) {
             runCatching { File(Environment.getExternalStorageDirectory(), "Kokoro/iidb_key.txt").readText().trim() }
@@ -175,6 +187,25 @@ object Store {
         prefs.edit().putString("pinned", JSONArray(pinned).toString()).apply()
         return id in pinned
     }
+
+    fun inDock(id: String) = id in dock
+
+    /** Adds/removes an app on the dock. Returns null on success or an error message. */
+    fun toggleDock(id: String): String? {
+        if (id in dock) dock = dock - id
+        else if (dock.size >= DOCK_SIZE) return "DOCK IS FULL · REMOVE ONE FIRST"
+        else dock = dock + id
+        saveDock()
+        return null
+    }
+
+    fun moveDock(from: Int, to: Int) {
+        if (from !in dock.indices || to !in dock.indices) return
+        dock = dock.toMutableList().apply { add(to, removeAt(from)) }
+        saveDock()
+    }
+
+    private fun saveDock() = prefs.edit().putString("dock", JSONArray(dock).toString()).apply()
 
     fun setAppIcon(id: String, path: String?) {
         appIcons = if (path == null) appIcons - id else appIcons + (id to path)

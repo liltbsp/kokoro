@@ -17,7 +17,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** Flat Y2K pictograms, drawn on a 100×100 grid with a keyline and an optional hard shadow. */
-enum class G { STAR, CLOCK, METER, SPARKLE, PLUS, PAD, CART, NOTE, GEAR, SEARCH, GRID, TROPHY, HEART, DISC, FOLDER }
+enum class G { STAR, CLOCK, METER, SPARKLE, PLUS, PAD, CART, NOTE, GEAR, SEARCH, GRID, TROPHY, HEART, DISC, FOLDER, BELL }
 
 @Composable
 fun Glyph(kind: G, fill: Color, modifier: Modifier = Modifier, shadow: Boolean = true) {
@@ -186,6 +186,22 @@ private fun DrawScope.drawGlyph(kind: G, fill: Color, ink: Color, pal: Palette, 
         G.FOLDER -> {
             shape(poly(6f, 22f, 6f, 10f, 40f, 10f, 50f, 22f, 94f, 22f, 94f, 82f, 84f, 92f, 6f, 92f), fill, ink)
             if (detail) drawLine(ink, Offset(6f, 32f), Offset(94f, 32f), 4f)
+        }
+        G.BELL -> {
+            val p = Path().apply {
+                moveTo(50f, 8f)
+                cubicTo(76f, 8f, 80f, 30f, 80f, 48f)
+                lineTo(80f, 62f)
+                lineTo(92f, 76f)
+                lineTo(8f, 76f)
+                lineTo(20f, 62f)
+                lineTo(20f, 48f)
+                cubicTo(20f, 30f, 24f, 8f, 50f, 8f)
+                close()
+            }
+            ring(Offset(50f, 84f), 11f, fill, ink)
+            shape(p, fill, ink)
+            if (detail) drawArc(light, 200f, 50f, false, Offset(28f, 20f), Size(26f, 40f), style = Stroke(6f, cap = StrokeCap.Round))
         }
     }
 }

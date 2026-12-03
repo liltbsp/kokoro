@@ -21,6 +21,7 @@ object QuickMenu {
     private data class Item(val label: String, val glyph: G, val run: () -> Unit)
 
     private val items = listOf(
+        Item("NOTIFICATIONS", G.BELL) { AppState.quick = false; Notifs.toggle() },
         Item("SEARCH", G.SEARCH) { open(Page.Search) },
         Item("APPS", G.GRID) { open(Page.Apps) },
         Item("MUSIC", G.NOTE) { open(Page.Tunes) },
@@ -76,7 +77,7 @@ object QuickMenu {
 // X on a game: options
 // ======================================================================
 object GameMenu {
-    private const val ROWS = 8
+    private const val ROWS = 9
 
     fun open(g: Game) {
         AppState.menuGame = g
@@ -104,10 +105,11 @@ object GameMenu {
                 0 -> { AppState.menuGame = null; AppState.launchGame(g) }
                 1 -> { Store.toggleFav(g.id); Sfx.play(Sfx.S.FAVE) }
                 2 -> cycleEmu(g, 1)
-                3 -> { AppState.menuGame = null; Sfx.play(Sfx.S.SELECT); AppState.pickArt(g, Art.Kind.COVER) }
-                4 -> { AppState.menuGame = null; Sfx.play(Sfx.S.SELECT); AppState.pickArt(g, Art.Kind.SHOT) }
-                5 -> { AppState.menuGame = null; Sfx.play(Sfx.S.SELECT); Scraper.scrapeOne(g) }
-                6 -> { AppState.menuGame = null; Store.hide(g.id); Sfx.play(Sfx.S.BACK); AppState.toast("HIDDEN · UNHIDE IN SETTINGS") }
+                3 -> { AppState.menuGame = null; ArtBrowser.open(g) }
+                4 -> { AppState.menuGame = null; Sfx.play(Sfx.S.SELECT); AppState.pickArt(g, Art.Kind.COVER) }
+                5 -> { AppState.menuGame = null; Sfx.play(Sfx.S.SELECT); AppState.pickArt(g, Art.Kind.SHOT) }
+                6 -> { AppState.menuGame = null; Sfx.play(Sfx.S.SELECT); Scraper.scrapeOne(g) }
+                7 -> { AppState.menuGame = null; Store.hide(g.id); Sfx.play(Sfx.S.BACK); AppState.toast("HIDDEN · UNHIDE IN SETTINGS") }
                 else -> { AppState.menuGame = null; Sfx.play(Sfx.S.BACK) }
             }
             Act.B, Act.X -> { AppState.menuGame = null; Sfx.play(Sfx.S.BACK) }
@@ -136,6 +138,7 @@ object GameMenu {
                         Triple(G.PAD, "PLAY", ""),
                         Triple(G.STAR, if (fav) "REMOVE FAVORITE" else "ADD TO FAVORITES", ""),
                         Triple(G.CART, "EMULATOR", (emu?.name ?: "NONE") + if (installed) "" else " · MISSING"),
+                        Triple(G.STAR, "CHOOSE ART & VIDEO (IIDB)", ""),
                         Triple(G.FOLDER, "COVER FROM FILE", ""),
                         Triple(G.GRID, "SCREENSHOT FROM FILE", ""),
                         Triple(G.SEARCH, if (Scraper.supported(g)) "SCRAPE ART ONLINE" else "NO ONLINE ART FOR THIS SYSTEM", ""),
@@ -168,7 +171,7 @@ object GameMenu {
 // X on an app: options
 // ======================================================================
 object AppMenu {
-    private const val ROWS = 7
+    private const val ROWS = 8
 
     fun open(app: AppEntry) {
         AppState.appMenu = app
@@ -192,13 +195,19 @@ object AppMenu {
                     Sfx.play(Sfx.S.FAVE)
                     AppState.toast(if (on) "ADDED TO HOME" else "REMOVED FROM HOME")
                 }
-                2 -> { close(); AppState.pickIcon(app) }
-                3 -> { Store.setAppIcon(app.id, null); Sfx.play(Sfx.S.TOGGLE); AppState.toast("ICON RESET") }
-                4 -> { close(); AppsRepo.openInfo(App.instance, app) }
-                5 -> {
+                2 -> {
+                    val err = Store.toggleDock(app.id)
+                    if (err != null) AppState.error(err)
+                    else { Sfx.play(Sfx.S.FAVE); AppState.toast(if (Store.inDock(app.id)) "ADDED TO DOCK" else "REMOVED FROM DOCK") }
+                }
+                3 -> { close(); AppState.pickIcon(app) }
+                4 -> { Store.setAppIcon(app.id, null); Sfx.play(Sfx.S.TOGGLE); AppState.toast("ICON RESET") }
+                5 -> { close(); AppsRepo.openInfo(App.instance, app) }
+                6 -> {
                     close()
                     Store.hide("app:" + app.id)
                     if (Store.isPinned(app.id)) Store.togglePin(app.id)
+                    if (Store.inDock(app.id)) Store.toggleDock(app.id)
                     Sfx.play(Sfx.S.BACK)
                     AppState.toast("HIDDEN · UNHIDE IN SETTINGS")
                 }
@@ -225,6 +234,7 @@ object AppMenu {
                     val rows = listOf(
                         G.PAD to "OPEN",
                         G.STAR to if (Store.isPinned(app.id)) "REMOVE FROM HOME" else "ADD TO HOME",
+                        G.GRID to if (Store.inDock(app.id)) "REMOVE FROM DOCK" else "ADD TO DOCK",
                         G.FOLDER to "CHANGE ICON FROM FILE",
                         G.DISC to "RESET ICON",
                         G.GEAR to "APP INFO",

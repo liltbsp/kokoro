@@ -218,3 +218,15 @@ fun ConsoleImage(res: Int, alpha: Float = 0.0f, modifier: Modifier = Modifier.fi
         modifier = modifier,
     )
 }
+
+/** Icons-per-page presets for the Home and Apps grids (columns × rows). */
+object GridSize {
+    val sizes = listOf(3 to 2, 4 to 2, 4 to 3, 5 to 3, 6 to 3, 6 to 4)
+    private val cur get() = sizes[Store.settings.gridSize.coerceIn(0, sizes.lastIndex)]
+    val cols: Int get() = cur.first
+    val rows: Int get() = cur.second
+    val per: Int get() = cols * rows
+    fun label(i: Int) = sizes[i].let { (c, r) -> "${c}×${r} · ${c * r} PER PAGE" }
+    /** Text/icon scale for denser grids. */
+    val scale: Float get() = when (per) { in 0..6 -> 1.25f; in 7..8 -> 1.1f; in 9..12 -> 1f; in 13..15 -> 0.85f; else -> 0.72f }
+}

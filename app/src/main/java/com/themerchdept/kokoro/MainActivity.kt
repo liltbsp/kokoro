@@ -170,6 +170,12 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         hideBars(window)
         AppState.nowPlaying = null
+        // Without being the default home app, Android hands the home button (and the bottom screen) to Quickstep.
+        if (!isDefaultHome() && !askedHome) {
+            askedHome = true
+            AppState.toast("MAKE KOKORO YOUR HOME APP SO QUICKSTEP STAYS GONE")
+            window.decorView.postDelayed({ openHomeSettings() }, 900)
+        }
         // Take the bottom screen back every time KOKORO comes to the front.
         syncSecondary(force = false)
         val had = AppState.hasStorage
@@ -212,7 +218,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** True when KOKORO is the default home app (needed for both screens to stay KOKORO). */
+    fun isDefaultHome(): Boolean {
+        val rm = getSystemService(android.app.role.RoleManager::class.java)
+        if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)) return rm.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)
+        val r = packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+        return r?.activityInfo?.packageName == packageName
+    }
+
+    private var askedHome = false
+
     fun openHomeSettings() {
+        // Android's own "make this your home app?" dialog — one tap instead of digging through settings.
+        val rm = getSystemService(android.app.role.RoleManager::class.java)
+        if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME) && !rm.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)) {
+            runCatching { startActivityForResult(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME), 77); return }
+        }
         runCatching { startActivity(Intent(AndroidSettings.ACTION_HOME_SETTINGS)) }
             .onFailure { AppState.error("HOME SETTINGS NOT AVAILABLE") }
     }
@@ -243,8 +264,13 @@ class MainActivity : ComponentActivity() {
         if (now - lastSecondaryLaunch < 1500 && !force) return
         lastSecondaryLaunch = now
         try {
-            val i = Intent(this, SecondaryActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            // Started as a SECONDARY_HOME intent from our (home) activity, so Android treats it as that
+            // display's home: the home button there comes back to us instead of Quickstep.
+            val i = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_SECONDARY_HOME)
+                .setClass(this, SecondaryActivity::class.java)
+                .putExtra("kokoro_sync", true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             startActivity(i, ActivityOptions.makeBasic().setLaunchDisplayId(other.displayId).toBundle())
             presentation?.dismiss()
             presentation = null
@@ -303,7 +329,8 @@ class SecondaryActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_SECONDARY_HOME)) AppState.goHome()
+        // A real home-button press (not our own re-launch) sends you to the first home page.
+        if (intent.hasCategory(Intent.CATEGORY_SECONDARY_HOME) && !intent.getBooleanExtra("kokoro_sync", false)) AppState.goHome()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =

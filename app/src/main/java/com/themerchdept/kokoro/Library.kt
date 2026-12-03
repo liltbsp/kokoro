@@ -221,6 +221,25 @@ object Art {
         version++
     }
 
+    private val videoExts = setOf("mp4", "webm", "mkv", "m4v", "3gp")
+
+    /** Gameplay clip: Kokoro/Skyscraper media/videos or ES-DE downloaded_media/<sys>/videos. */
+    fun findVideo(game: Game): File? {
+        val sys = File(game.sysDir)
+        val dirs = listOf(File(sys, "media/videos"), File(sys, "videos"), File(sys, "media/video"), esde(game, "videos"))
+        val key = game.base.lowercase()
+        for (d in dirs) {
+            val hit = synchronized(dirIndex) {
+                dirIndex.getOrPut("v:" + d.absolutePath) {
+                    d.listFiles()?.filter { it.isFile && it.extension.lowercase() in videoExts }
+                        ?.associateBy { it.nameWithoutExtension.lowercase() } ?: emptyMap()
+                }
+            }
+            hit[key]?.let { return it }
+        }
+        return null
+    }
+
     fun find(game: Game, kind: Kind): File? {
         val keys = listOf(game.base, game.base + "-image", game.base + "-thumb", game.base + "-marquee").map { it.lowercase() }
         for (d in candidates(game, kind)) {

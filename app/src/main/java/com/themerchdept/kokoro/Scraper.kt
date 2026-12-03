@@ -126,18 +126,19 @@ object Scraper {
         "wonderswan" to listOf("Bandai - WonderSwan Color", "Bandai - WonderSwan"),
     )
 
-    private enum class T(val folder: String, val kind: Art.Kind?, val dir: String) {
+    internal enum class T(val folder: String, val kind: Art.Kind?, val dir: String) {
         BOX("Named_Boxarts", Art.Kind.COVER, "media/covers"),
         SNAP("Named_Snaps", Art.Kind.SHOT, "media/screenshots"),
         TITLE("Named_Titles", null, "media/titlescreens"),
         LOGO("", Art.Kind.LOGO, "media/marquees"),
+        VIDEO("", null, "media/videos"),
     }
 
     // ---------------- iiDB (iiSU database) — main source when an API key is set ----------------
     private const val IIDB = "https://iidb-api.iisu.network/api/v1"
     private val IIDB_SLOTS = listOf("iisu_boxart", "boxart", "screenshot", "hero", "logo")
 
-    private fun regionOf(base: String): String? {
+    internal fun regionOf(base: String): String? {
         val tags = Regex("""\(([^)]*)\)""").findAll(base).map { it.groupValues[1] }.toList()
         return when {
             tags.any { it.contains("USA") } -> "USA"
@@ -147,7 +148,7 @@ object Scraper {
         }
     }
 
-    private fun iidbCall(path: String, body: JSONObject?): JSONObject? {
+    internal fun iidbCall(path: String, body: JSONObject?): JSONObject? {
         val key = Store.iidbKey
         if (key.isEmpty()) return null
         var c: HttpURLConnection? = null
@@ -173,34 +174,123 @@ object Scraper {
         }
     }
 
+    /** iiDB's game id for [g] (best candidate when the title is ambiguous). */
+    internal fun iidbParent(g: Game): Int? {
+        val body = JSONObject().put("title", g.title).put("artwork", "none").put("preferred_region", regionOf(g.base) ?: "USA")
+        val res = iidbCall("/resolve", body) ?: return null
+        val m = res.optJSONObject("match")
+        return when (m?.optString("status")) {
+            "matched" -> m?.optJSONObject("parent")?.optInt("id")?.takeIf { it > 0 }
+            "needs_choice" -> res.optJSONArray("candidates")?.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 }
+            else -> null
+        }
+    }
+
+    private fun isVideo(o: JSONObject): Boolean {
+        val mime = o.optString("mime_type")
+        val u = o.optString("url").substringBefore('?').lowercase()
+        return mime.startsWith("video") || u.endsWith(".mp4") || u.endsWith(".webm") || u.endsWith(".mkv")
+    }
+
+    /** Recommended artwork for [g] by slot name, including whatever video slot iiDB offers. */
+    private fun iidbRecommended(g: Game): Map<String, JSONObject> {
+        val region = regionOf(g.base) ?: "USA"
+        val parent = iidbParent(g) ?: return emptyMap()
+        val out = HashMap<String, JSONObject>()
+        fun absorb(art: JSONObject?) {
+            art ?: return
+            art.keys().forEach { k -> art.optJSONArray(k)?.optJSONObject(0)?.let { if (it.optString("url").startsWith("http")) out.putIfAbsent(k, it) } }
+        }
+        // no slot list = every slot iiDB has for this game
+        absorb(iidbCall("/assets/parents/$parent?candidates_per_slot=1&preferred_region=$region", null)?.optJSONObject("artwork"))
+        if (out.isEmpty()) {
+            val q = "?slots=" + IIDB_SLOTS.joinToString(",") + "&candidates_per_slot=1&preferred_region=" + region
+            absorb(iidbCall("/assets/parents/$parent$q", null)?.optJSONObject("artwork"))
+        }
+        return out
+    }
+
     /** Image URLs from iiDB for [g], keyed by type. Empty when there's no key or no match. */
     private fun iidbUrls(g: Game): Map<T, String> {
         if (Store.iidbKey.isEmpty()) return emptyMap()
-        val region = regionOf(g.base) ?: "USA"
-        val body = JSONObject()
-            .put("title", g.title)
-            .put("artwork", "recommended")
-            .put("slots", JSONArray(IIDB_SLOTS))
-            .put("candidates_per_slot", 1)
-            .put("preferred_region", region)
-        val res = iidbCall("/resolve", body) ?: return emptyMap()
-        var art = res.optJSONObject("artwork")
-        when (res.optJSONObject("match")?.optString("status")) {
-            "matched" -> {}
-            "needs_choice" -> {
-                val id = res.optJSONArray("candidates")?.optJSONObject(0)?.optInt("id") ?: return emptyMap()
-                val q = "?slots=" + IIDB_SLOTS.joinToString(",") + "&candidates_per_slot=1&preferred_region=" + region
-                art = iidbCall("/assets/parents/$id$q", null)?.optJSONObject("artwork")
-            }
-            else -> return emptyMap()
-        }
-        val a = art ?: return emptyMap()
-        fun first(slot: String): String? = a.optJSONArray(slot)?.optJSONObject(0)?.optString("url")?.takeIf { it.startsWith("http") }
+        val a = iidbRecommended(g)
+        if (a.isEmpty()) return emptyMap()
+        fun first(slot: String): String? = a[slot]?.takeIf { !isVideo(it) }?.optString("url")
         val out = HashMap<T, String>()
-        (first("iisu_boxart") ?: first("boxart"))?.let { out[T.BOX] = it }
+        // Plain box art first: iisu_boxart has the system banner baked in.
+        (first("boxart") ?: a.entries.firstOrNull { "box" in it.key && it.key != "iisu_boxart" && !isVideo(it.value) }?.value?.optString("url") ?: first("iisu_boxart"))?.let { out[T.BOX] = it }
         (first("screenshot") ?: first("hero"))?.let { out[T.SNAP] = it }
         first("logo")?.let { out[T.LOGO] = it }
+        a.values.firstOrNull { isVideo(it) }?.optString("url")?.let { out[T.VIDEO] = it }
         return out
+    }
+
+    // ---------------- iiDB browsing (art picker) ----------------
+    /** Every asset iiDB has for the game, grouped by type (boxart, screenshot, hero, logo, video...). */
+    internal fun iidbGallery(g: Game): Pair<Map<String, List<IiVariant>>, String?> {
+        if (Store.iidbKey.isEmpty()) return emptyMap<String, List<IiVariant>>() to "ADD YOUR IIDB KEY IN SETTINGS"
+        val region = regionOf(g.base) ?: "USA"
+        val parent = iidbParent(g) ?: return emptyMap<String, List<IiVariant>>() to "IIDB DOESN'T KNOW THIS GAME"
+        val known = iidbCall("/assets/parents/$parent?candidates_per_slot=1&preferred_region=$region", null)
+            ?.optJSONObject("artwork")?.keys()?.asSequence()?.toList() ?: emptyList()
+        val wanted = listOf("boxart", "iisu_boxart", "video", "screenshot", "hero", "logo", "titlescreen", "fanart")
+        val types = (known.sortedBy { k -> wanted.indexOf(k).let { if (it < 0) 99 else it } } + wanted).distinct().take(8)
+        val body = JSONObject()
+            .put("pages", JSONArray(types.map { JSONObject().put("asset_type", it).put("limit", 40) }))
+            .put("preferred_region", region)
+        val res = iidbCall("/assets/parents/$parent/gallery", body)
+            ?: return emptyMap<String, List<IiVariant>>() to "IIDB DIDN'T ANSWER · TRY AGAIN"
+        val groups = res.optJSONObject("groups") ?: JSONObject()
+        val out = LinkedHashMap<String, List<IiVariant>>()
+        for (t in types) {
+            val arr = groups.optJSONObject(t)?.optJSONArray("items") ?: continue
+            val list = (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { IiVariant.from(it) } }.filter { it.url.startsWith("http") }
+            if (list.isNotEmpty()) out[t] = list
+        }
+        return out to (if (out.isEmpty()) "NO ART ON IIDB FOR THIS GAME YET" else null)
+    }
+
+    /** Saves [v] as this game's cover/screenshot/logo/video, replacing what was there. */
+    internal fun saveVariant(g: Game, slot: T, v: IiVariant): Boolean {
+        val bytes = get(v.url) ?: return false
+        val dir = File(g.sysDir, slot.dir).apply { mkdirs() }
+        val ext = when {
+            slot == T.VIDEO -> v.url.substringBefore('?').substringAfterLast('.', "mp4").lowercase().takeIf { it in setOf("mp4", "webm", "mkv") } ?: "mp4"
+            v.mime.contains("jpeg") || v.url.substringBefore('?').lowercase().let { it.endsWith(".jpg") || it.endsWith(".jpeg") } -> "jpg"
+            v.mime.contains("webp") || v.url.substringBefore('?').lowercase().endsWith(".webp") -> "webp"
+            else -> "png"
+        }
+        dir.listFiles()?.filter { it.nameWithoutExtension.equals(g.base, ignoreCase = true) }?.forEach { it.delete() }
+        return runCatching { File(dir, g.base + "." + ext).writeBytes(bytes); true }.getOrDefault(false)
+    }
+
+    /** One-time fix: swap every iiDB cover for plain box art (no system banner). */
+    fun redoCovers() {
+        if (running) { stop(); return }
+        if (Store.iidbKey.isEmpty()) { AppState.error("ADD YOUR IIDB KEY FIRST"); return }
+        val todo = Library.index.games.filter { supported(it) }
+        running = true; done = 0; total = todo.size; found = 0
+        AppState.toast("REDOING ${todo.size} COVERS...")
+        job = AppState.scope.launch {
+            for (g in todo) {
+                if (!isActive) break
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val url = iidbUrls(g)[T.BOX] ?: return@runCatching false
+                        val bytes = get(url) ?: return@runCatching false
+                        val dir = File(g.sysDir, T.BOX.dir).apply { mkdirs() }
+                        dir.listFiles()?.filter { it.nameWithoutExtension.equals(g.base, ignoreCase = true) }?.forEach { it.delete() }
+                        File(dir, g.base + ".png").writeBytes(bytes); true
+                    }.getOrDefault(false)
+                }
+                if (ok) found++
+                done++
+                if (done % 6 == 0) Art.clear()
+            }
+            running = false
+            Art.clear()
+            AppState.toast("COVERS DONE · $found REPLACED")
+        }
     }
 
     /** Checks the key against iiDB. */
@@ -294,6 +384,14 @@ object Scraper {
         var n = 0
         // 1) iiDB first
         for ((t, url) in iidbUrls(g)) {
+            if (t == T.VIDEO) {
+                if (Art.findVideo(g) != null) continue
+                val bytes = get(url, 40L shl 20) ?: continue
+                val dest = File(File(g.sysDir, t.dir), g.base + ".mp4")
+                dest.parentFile?.mkdirs()
+                runCatching { dest.writeBytes(bytes); n++ }
+                continue
+            }
             val dest = File(File(g.sysDir, t.dir), g.base + ".png")
             if (dest.exists()) continue
             val bytes = get(url) ?: continue
@@ -357,7 +455,7 @@ object Scraper {
         }
     }
 
-    private fun get(u: String): ByteArray? {
+    internal fun get(u: String, max: Long = 80L shl 20): ByteArray? {
         var c: HttpURLConnection? = null
         return try {
             c = (URL(u).openConnection() as HttpURLConnection).apply {
@@ -366,11 +464,33 @@ object Scraper {
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", "KOKORO/0.2 (Android frontend)")
             }
-            if (c.responseCode != 200) null else c.inputStream.use { it.readBytes() }
+            if (c.responseCode != 200 || c.contentLengthLong > max) null else c.inputStream.use { it.readBytes() }
         } catch (_: Exception) {
             null
         } finally {
             c?.disconnect()
+        }
+    }
+}
+
+/** One asset from the iiDB gallery. */
+data class IiVariant(
+    val id: Int, val type: String, val url: String, val thumb: String,
+    val region: String, val resolution: String, val platform: String, val name: String,
+    val mime: String, val video: Boolean, val animated: Boolean, val likes: Int,
+) {
+    companion object {
+        fun from(o: JSONObject): IiVariant {
+            val url = o.optString("url")
+            val mime = o.optString("mime_type").takeIf { it != "null" } ?: ""
+            val u = url.substringBefore('?').lowercase()
+            val video = mime.startsWith("video") || u.endsWith(".mp4") || u.endsWith(".webm") || u.endsWith(".mkv")
+            fun str(k: String) = o.optString(k).takeIf { it.isNotEmpty() && it != "null" } ?: ""
+            return IiVariant(
+                o.optInt("id"), str("type"), url, str("thumbnail_url").ifEmpty { if (video) "" else url },
+                str("region"), str("resolution"), str("platform_name"), str("display_name"),
+                mime, video, o.optBoolean("is_animated"), o.optInt("like_count"),
+            )
         }
     }
 }
