@@ -102,6 +102,17 @@ class MainActivity : ComponentActivity() {
         try { anyPicker.launch(mimes) } catch (e: Exception) { pendingAny = null; AppState.error("NO FILE PICKER AVAILABLE") }
     }
 
+    /** A scrollable text report (iiDB diagnostics). */
+    fun showText(title: String, text: String) {
+        val tv = android.widget.TextView(this).apply {
+            setText(text); setTextIsSelectable(true); textSize = 12f; setPadding(40, 20, 40, 20)
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+        android.app.AlertDialog.Builder(this).setTitle(title)
+            .setView(android.widget.ScrollView(this).apply { addView(tv) })
+            .setPositiveButton("CLOSE", null).show()
+    }
+
     /** One-line text entry (folder names, search text). Uses the system keyboard (KOKOBOARD in 0.7). */
     fun prompt(title: String, initial: String, onDone: (String) -> Unit) {
         val edit = android.widget.EditText(this).apply {

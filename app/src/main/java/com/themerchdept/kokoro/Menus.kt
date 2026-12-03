@@ -23,6 +23,7 @@ object QuickMenu {
     private val items = listOf(
         Item("NOTIFICATIONS", G.BELL) { AppState.quick = false; Notifs.toggle() },
         Item("SEARCH", G.SEARCH) { open(Page.Search) },
+        Item("TRACKPAD", G.PAD) { AppState.quick = false; KB.openTrackpad() },
         Item("NEW FOLDER", G.FOLDER) { AppState.quick = false; TileMenu.newFolder(false) },
         Item("NEW SMART FOLDER", G.SPARKLE) { AppState.quick = false; TileMenu.newFolder(true) },
         Item("APPS", G.GRID) { open(Page.Apps) },
@@ -62,7 +63,8 @@ object QuickMenu {
                         SegMeter(5, 3, segW = 5f, segH = 12f, gap = 2f)
                     }
                     Spacer(Modifier.height(4.u))
-                    items.forEachIndexed { i, item ->
+                    val start = (AppState.quickIdx - 8).coerceIn(0, (items.size - 10).coerceAtLeast(0))
+                    items.withIndex().drop(start).take(10).forEach { (i, item) ->
                         ListRow(i == AppState.quickIdx, Modifier.tap(i) { AppState.quickIdx = i; items[i].run() }, height = 34f) { fg ->
                             Glyph(item.glyph, if (i == AppState.quickIdx) pal.surf else pal.soft, Modifier.size(20.u), shadow = false)
                             Spacer(Modifier.width(10.u))

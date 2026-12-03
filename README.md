@@ -94,6 +94,16 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
 
 ---
 
+## What's new in 0.7
+- **KOKOBOARD**: KOKORO's own keyboard for every app, themed with your KOKORO palette.
+  - It always opens on the bottom screen. TO TOP SCREEN / TO BOTTOM SCREEN moves it (SELECT on a controller).
+  - Layouts: ABC, ?123 and a second symbols page. Shift: tap once for one capital, tap again for caps lock. DEL repeats while held, and there are cursor arrows. The enter key shows the app's action (SEARCH, SEND, GO...).
+  - Controller: the d-pad picks a key, A types, B deletes, X is space, Y is shift, L1/R1 move the cursor, START is enter, L2 switches to symbols, and R2 opens the trackpad.
+  - **Trackpad mode**: one finger moves a cursor on the other screen, a quick tap clicks, and two fingers scroll. There are CLICK / HOLD / BACK buttons too.
+  - You can also open the trackpad from the START menu without a text box.
+  - Setup: Settings → KOKOBOARD → A walks you through it (turn it on, pick it, allow display over apps). Turn on TRACKPAD CLICKS for clicking.
+- **Smoother swiping**: pages follow your finger, flip as soon as you've dragged far enough, and a quick flick flips them. On the top screen, swipes step through items as you drag.
+
 ## What's new in 0.6
 - **Finger navigation**:
   - On the bottom screen, swipe left or up for the next page, right or down for the previous one, and in from the left edge to go back.

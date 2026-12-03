@@ -387,8 +387,15 @@ object ConfigPage {
                 { Jingle.names[Store.settings.jingleMode.coerceIn(0, 3)] }, change = { d -> Store.update { it.copy(jingleMode = (it.jingleMode + d).mod(4)) } }),
             Opt("GAME WALLPAPER", "The highlighted game's art, full screen at 30% behind the showcase.",
                 { if (Store.settings.wallpaper) "ON" else "OFF" }, change = { Store.update { it.copy(wallpaper = !it.wallpaper) } }),
-            Opt("IIDB LOG", "Every iiDB request and answer is written to Kokoro/iidb-log.txt. Press A to clear it.",
-                { "" }, press = { runCatching { java.io.File(Backup.dir(), "iidb-log.txt").writeText("") }; AppState.toast("IIDB LOG CLEARED") }),
+            Opt("IIDB CHECK", "Tests your key, searches iiDB for the last game you looked at (or Mario Kart Wii) and shows exactly what came back. Screenshot it if art still won't load.",
+                { "" }, press = {
+                    AppState.toast("ASKING IIDB...")
+                    AppState.scope.launch {
+                        val g = AppState.lastGame
+                        val report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Scraper.diagnose(g) }.getOrElse { "ERROR: $it" } }
+                        AppState.activityRef?.get()?.showText("IIDB CHECK", report)
+                    }
+                }),
             Opt("ICONS PER PAGE", "How many tiles fit on a page of Home and Apps.",
                 { GridSize.label(Store.settings.gridSize.coerceIn(0, GridSize.sizes.lastIndex)) },
                 change = { d ->
@@ -446,6 +453,12 @@ object ConfigPage {
             Opt("RESCAN LIBRARY", "Look for new games and art.", { "" }, press = { AppState.rescan() }),
             Opt("FILE ACCESS", "Needed to read ROMs and music anywhere on the device.",
                 { if (AppState.hasStorage) "GRANTED" else "NEEDED" }, press = { AppState.requestStorage() }),
+            Opt("KOKOBOARD", "KOKORO's own keyboard for every app. Opens on the bottom screen, can jump to the top, and has a trackpad. Press A to walk through setup (turn it on, pick it, allow it over apps, allow trackpad clicks).",
+                { KB.status() }, press = { KB.setup() }),
+            Opt("TRACKPAD CLICKS", "Lets the trackpad tap where the cursor points (Android accessibility). KOKORO doesn't read your screen.",
+                { if (KokoPointerService.enabled()) "ON" else "NEEDED" }, press = { KokoPointerService.openSettings() }),
+            Opt("TRACKPAD SPEED", "How far the cursor moves for each swipe.",
+                { "${Store.settings.trackSpeed}" }, change = { d -> Store.update { it.copy(trackSpeed = (it.trackSpeed + d).coerceIn(1, 5)) } }),
             Opt("NOTIFICATIONS", "Let KOKORO read notifications so they show in its bell, pop-ups and app badges instead of Android's shade. Press A to grant access.",
                 { if (Notifs.hasAccess()) "ON · ${Notifs.count}" else "NEEDS ACCESS" }, press = { if (Notifs.hasAccess()) Notifs.toggle() else Notifs.requestAccess() }),
             Opt("NOTIFICATION POP-UPS", "Show a banner on the showcase screen when something new arrives.",
@@ -456,7 +469,7 @@ object ConfigPage {
                 { if (AppState.activityRef?.get()?.isDefaultHome() == true) "DONE" else "NOT YET" },
                 press = { AppState.activityRef?.get()?.openHomeSettings() }),
             Opt("ABOUT", "Kokoro · a Flat Y2K launcher built for the AYN Thor and other dual-screen handhelds.",
-                { "V0.6 · ${Library.index.games.size} GAMES" }),
+                { "V0.7 · ${Library.index.games.size} GAMES" }),
         )
     }
 

@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Kokoro</string>
+    <string name="kokoboard">KOKOBOARD</string>
+    <string name="kokoboard_subtype">English (KOKOBOARD)</string>
+    <string name="trackpad_service">KOKOBOARD Trackpad</string>
+    <string name="trackpad_desc">Lets the KOKOBOARD trackpad move a cursor and tap on the other screen. KOKORO only uses this to click where you point; it doesn\'t read your screen.</string>
 </resources>

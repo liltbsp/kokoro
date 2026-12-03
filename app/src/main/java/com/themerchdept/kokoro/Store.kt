@@ -43,13 +43,15 @@ data class Settings(
     val jingleMode: Int = 1,
     /** Faint full-screen game art behind the showcase. */
     val wallpaper: Boolean = true,
+    /** KOKOBOARD trackpad speed 1..5. */
+    val trackSpeed: Int = 3,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("palette", palette); put("swap", swap); put("gameDisplay", gameDisplay)
         put("nintendo", nintendo); put("sounds", sounds); put("bgm", bgm); put("romsRoot", romsRoot)
         put("loader", loader); put("ambient", ambient)
         put("shape", shape); put("launchSpeed", launchSpeed); put("bootAnim", bootAnim)
-        put("haptics", haptics); put("autoScrape", autoScrape); put("gridSize", gridSize); put("notifPopups", notifPopups); put("jingleMode", jingleMode); put("wallpaper", wallpaper)
+        put("haptics", haptics); put("autoScrape", autoScrape); put("gridSize", gridSize); put("notifPopups", notifPopups); put("jingleMode", jingleMode); put("wallpaper", wallpaper); put("trackSpeed", trackSpeed)
         put("emuFor", JSONObject().apply { emuFor.forEach { (k, v) -> put(k, v) } })
     }
 
@@ -77,6 +79,7 @@ data class Settings(
                 notifPopups = o.optBoolean("notifPopups", true),
                 jingleMode = o.optInt("jingleMode", 1),
                 wallpaper = o.optBoolean("wallpaper", true),
+                trackSpeed = o.optInt("trackSpeed", 3),
             )
         }
     }

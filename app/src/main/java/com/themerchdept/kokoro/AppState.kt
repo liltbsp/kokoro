@@ -73,6 +73,8 @@ object AppState {
     var launching by mutableStateOf<String?>(null)
     /** Direction of the last page turn (+1 forward, -1 back) for the slide animation. */
     var pageDir = 1
+    /** Last game the showcase was on (for diagnostics). */
+    var lastGame: Game? = null
     /** Which loading screen is showing, the game's system code, and a counter that restarts animations. */
     var loaderKind by mutableIntStateOf(0)
     var launchSys by mutableStateOf("")

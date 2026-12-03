@@ -4,6 +4,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.animation.togetherWith
 
@@ -81,7 +83,7 @@ fun GridWindow() {
             Column(Modifier.fillMaxSize().padding(horizontal = 18.u, vertical = 14.u)) {
                 StatusBar()
                 Spacer(Modifier.height(10.u))
-                PageSwap(Modifier.weight(1f).fillMaxWidth().gridSwipe()) { PageGrid(it) }
+                PageSwap(Modifier.weight(1f).fillMaxWidth().gridSwipe().graphicsLayer { translationX = SwipeFx.dx.value }) { PageGrid(it) }
                 Spacer(Modifier.height(8.u))
                 HintBar()
             }
@@ -108,7 +110,7 @@ fun ShowWindow() {
         FrameLine(inset = 10f, cut = 22f, alpha = 0.5f)
         if (AppState.booted) Backdrop()
         val focusGame = if (AppState.booted && !ArtBrowser.isOpen) currentGame() else null
-        androidx.compose.runtime.LaunchedEffect(focusGame?.id) { Jingle.onHighlight(focusGame) }
+        androidx.compose.runtime.LaunchedEffect(focusGame?.id) { Jingle.onHighlight(focusGame); if (focusGame != null) AppState.lastGame = focusGame }
         if (focusGame != null && Store.settings.wallpaper) {
             androidx.compose.animation.Crossfade(focusGame, animationSpec = tween(300), label = "wall") { g -> Box(Modifier.fillMaxSize()) { GameWallpaper(g) } }
         }
@@ -333,7 +335,7 @@ fun BoxScope.BootShow() {
         Row(horizontalArrangement = Arrangement.spacedBy(10.u)) {
             Chip("DUAL SCREEN", pal.surf, 12f)
             Chip(pal.theme, pal.soft, 12f)
-            Chip("V0.6", pal.ink, 12f)
+            Chip("V0.7", pal.ink, 12f)
         }
         Spacer(Modifier.height(22.u))
         SegMeter(16, (t * 17).toInt().coerceAtMost(16), segW = 14f, segH = 20f, gap = 5f, rising = false)
@@ -433,49 +435,88 @@ private fun currentGame(): Game? = when (val p = AppState.page) {
     else -> null
 }
 
+/** Live finger offset for the bottom-screen page (pages follow your finger while you swipe). */
+object SwipeFx {
+    val dx = androidx.compose.animation.core.Animatable(0f)
+}
+
 /**
- * Bottom-screen finger navigation: swipe left/up for the next page, right/down for the previous one,
- * and swipe in from the left edge to go back.
+ * Bottom-screen finger navigation. The page tracks your finger, flips the moment you've dragged far
+ * enough (no waiting for lift-off), and a quick flick flips it too. Swipe in from the left edge to go back.
  */
-fun Modifier.gridSwipe(): Modifier = this.pointerInput(Unit) {
-    var total = androidx.compose.ui.geometry.Offset.Zero
-    var startX = 0f
-    detectDragGestures(
-        onDragStart = { total = androidx.compose.ui.geometry.Offset.Zero; startX = it.x },
-        onDrag = { change, amount -> change.consume(); total += amount },
-        onDragEnd = {
-            val min = 56.dp.toPx()
-            val dx = total.x
-            val dy = total.y
-            val horizontal = kotlin.math.abs(dx) > kotlin.math.abs(dy)
-            when {
-                horizontal && startX < 28.dp.toPx() && dx > 70.dp.toPx() -> AppState.act(Act.B)
-                AppState.page == Page.Tunes || AppState.page == Page.Search -> {}
-                horizontal && dx < -min -> AppState.act(Act.R1)
-                horizontal && dx > min -> AppState.act(Act.L1)
-                !horizontal && dy < -min -> AppState.act(Act.R1)
-                !horizontal && dy > min -> AppState.act(Act.L1)
-            }
-        },
-    )
+fun Modifier.gridSwipe(): Modifier = androidx.compose.ui.composed {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    this.pointerInput(Unit) {
+        val vt = androidx.compose.ui.input.pointer.util.VelocityTracker()
+        var total = androidx.compose.ui.geometry.Offset.Zero
+        var startX = 0f
+        var fired = false
+        var axis = 0 // 0 undecided, 1 horizontal, 2 vertical
+        fun paged() = AppState.page != Page.Tunes && AppState.page != Page.Search
+        fun fire(next: Boolean) {
+            fired = true
+            AppState.act(if (next) Act.R1 else Act.L1)
+            scope.launch { SwipeFx.dx.snapTo(0f) }
+        }
+        detectDragGestures(
+            onDragStart = { total = androidx.compose.ui.geometry.Offset.Zero; startX = it.x; fired = false; axis = 0; vt.resetTracking() },
+            onDrag = { change, amount ->
+                change.consume()
+                vt.addPosition(change.uptimeMillis, change.position)
+                total += amount
+                if (axis == 0) axis = if (kotlin.math.abs(total.x) >= kotlin.math.abs(total.y)) 1 else 2
+                if (fired) return@detectDragGestures
+                val edgeBack = startX < 28.dp.toPx()
+                if (axis == 1 && !edgeBack && paged()) scope.launch { SwipeFx.dx.snapTo(total.x * 0.6f) }
+                val trip = 72.dp.toPx()
+                when {
+                    edgeBack && axis == 1 && total.x > 64.dp.toPx() -> { fired = true; AppState.act(Act.B) }
+                    !paged() -> {}
+                    axis == 1 && total.x < -trip -> fire(true)
+                    axis == 1 && total.x > trip -> fire(false)
+                    axis == 2 && total.y < -trip -> fire(true)
+                    axis == 2 && total.y > trip -> fire(false)
+                }
+            },
+            onDragEnd = {
+                if (!fired && paged()) {
+                    val v = vt.calculateVelocity()
+                    val fling = 450.dp.toPx()
+                    val min = 24.dp.toPx()
+                    when {
+                        axis == 1 && v.x < -fling && total.x < -min -> fire(true)
+                        axis == 1 && v.x > fling && total.x > min && startX >= 28.dp.toPx() -> fire(false)
+                        axis == 2 && v.y < -fling && total.y < -min -> fire(true)
+                        axis == 2 && v.y > fling && total.y > min -> fire(false)
+                    }
+                }
+                scope.launch { SwipeFx.dx.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 600f)) }
+            },
+            onDragCancel = { scope.launch { SwipeFx.dx.animateTo(0f) } },
+        )
+    }
 }
 
 /** Top-screen touch: swipe to move the cursor (left/right on grids, up/down on lists). */
 fun Modifier.swipeNav(): Modifier = this.pointerInput(Unit) {
     var total = androidx.compose.ui.geometry.Offset.Zero
     var startY = 0f
+    var steps = 0
     detectDragGestures(
-        onDragStart = { total = androidx.compose.ui.geometry.Offset.Zero; startY = it.y },
-        onDrag = { change, amount -> change.consume(); total += amount },
-        onDragEnd = {
-            val min = 48.dp.toPx()
-            val dx = total.x
-            val dy = total.y
-            when {
-                startY > size.height - 90.dp.toPx() && dy < -min && kotlin.math.abs(dy) > kotlin.math.abs(dx) -> Dock.focus()
-                kotlin.math.abs(dx) > kotlin.math.abs(dy) && kotlin.math.abs(dx) > min -> AppState.act(if (dx < 0) Act.RIGHT else Act.LEFT)
-                kotlin.math.abs(dy) > min -> AppState.act(if (dy < 0) Act.DOWN else Act.UP)
+        onDragStart = { total = androidx.compose.ui.geometry.Offset.Zero; startY = it.y; steps = 0 },
+        onDrag = { change, amount ->
+            change.consume()
+            total += amount
+            val step = 44.dp.toPx()
+            val horiz = kotlin.math.abs(total.x) > kotlin.math.abs(total.y)
+            if (!horiz && startY > size.height - 90.dp.toPx() && total.y < -step) {
+                if (steps == 0) { steps = 1; Dock.focus() }
+                return@detectDragGestures
             }
+            // move one item per [step] of travel, as you drag — no waiting for lift-off
+            val n = ((if (horiz) -total.x else -total.y) / step).toInt()
+            while (steps < n) { steps++; AppState.act(if (horiz) Act.RIGHT else Act.DOWN) }
+            while (steps > n) { steps--; AppState.act(if (horiz) Act.LEFT else Act.UP) }
         },
     )
 }

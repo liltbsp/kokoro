@@ -153,8 +153,8 @@ fun PageSlide(page: Int, modifier: Modifier = Modifier, content: @Composable (In
         modifier = modifier,
         transitionSpec = {
             val dir = if (targetState > initialState) 1 else -1
-            (slideInHorizontally(tween(220)) { w -> dir * w / 3 } + fadeIn(tween(180))) togetherWith
-                (slideOutHorizontally(tween(200)) { w -> -dir * w / 3 } + fadeOut(tween(140)))
+            (slideInHorizontally(tween(170, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { w -> dir * w / 3 } + fadeIn(tween(120))) togetherWith
+                (slideOutHorizontally(tween(150)) { w -> -dir * w / 3 } + fadeOut(tween(100)))
         },
         label = "pageSlide",
     ) { p -> content(p) }

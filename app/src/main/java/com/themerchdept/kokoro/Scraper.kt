@@ -150,15 +150,30 @@ object Scraper {
         }
     }
 
+    /** Which auth header iiDB accepted last (header key vs bearer). */
+    @Volatile private var useBearer = false
+
     internal fun iidbCall(path: String, body: JSONObject?): JSONObject? {
-        val key = Store.iidbKey
-        if (key.isEmpty()) return null
+        val r = iidbCallOnce(path, body, useBearer)
+        if (r.second == 401 || r.second == 403) {
+            // try the other way of sending the key, and remember whichever works
+            val r2 = iidbCallOnce(path, body, !useBearer)
+            if (r2.first != null) useBearer = !useBearer
+            return r2.first
+        }
+        return r.first
+    }
+
+    private fun iidbCallOnce(path: String, body: JSONObject?, bearer: Boolean): Pair<JSONObject?, Int> {
+        val key = Store.iidbKey.trim().trim('"', '\'', ' ').replace(Regex("\\s"), "")
+        if (key.isEmpty()) return null to 0
         var c: HttpURLConnection? = null
+        var code = 0
         return try {
             c = (URL(IIDB + path).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8000
                 readTimeout = 20000
-                setRequestProperty("X-API-Key", key)
+                if (bearer) setRequestProperty("Authorization", "Bearer $key") else setRequestProperty("X-API-Key", key)
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("User-Agent", "KOKORO/0.6 (Android frontend)")
                 if (body != null) {
@@ -168,19 +183,20 @@ object Scraper {
                     outputStream.use { it.write(body.toString().toByteArray()) }
                 }
             }
-            val code = c.responseCode
+            code = c.responseCode
+            val how = if (bearer) "bearer" else "x-api-key"
             if (code !in 200..299) {
                 val err = runCatching { c.errorStream?.use { it.readBytes() }?.toString(Charsets.UTF_8) }.getOrNull()
-                log("${if (body != null) "POST" else "GET"} $path → $code ${err?.take(300) ?: ""}")
-                null
+                log("${if (body != null) "POST" else "GET"} $path [$how] → $code ${err?.take(300) ?: ""}")
+                null to code
             } else {
                 val txt = c.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8)
-                log("${if (body != null) "POST" else "GET"} $path → $code ${txt.take(160)}")
-                JSONObject(txt)
+                log("${if (body != null) "POST" else "GET"} $path [$how] → $code ${txt.take(160)}")
+                JSONObject(txt) to code
             }
         } catch (e: Exception) {
             log("$path → ${e.javaClass.simpleName}: ${e.message?.take(120)}")
-            null
+            null to code
         } finally {
             c?.disconnect()
         }
@@ -234,7 +250,9 @@ object Scraper {
         val words = platformWords(g)
         val want = norm(g.title)
         for (q in queries(g)) {
-            val res = iidbCall("/search/parents?q=" + URLEncoder.encode(q, "UTF-8") + "&limit=15&assets_only=true", null) ?: continue
+            val enc = URLEncoder.encode(q, "UTF-8")
+            val res = iidbCall("/search/parents?q=$enc&limit=15&assets_only=true", null)?.takeIf { (it.optJSONArray("results")?.length() ?: 0) > 0 }
+                ?: iidbCall("/search/parents?q=$enc&limit=15", null) ?: continue
             val arr = res.optJSONArray("candidates") ?: res.optJSONArray("results") ?: res.optJSONArray("items") ?: continue
             var best: Int? = null
             var bestScore = -1
@@ -334,9 +352,10 @@ object Scraper {
         val body = JSONObject()
             .put("pages", JSONArray(types.map { JSONObject().put("asset_type", it).put("limit", 40) }))
             .put("preferred_region", region)
-        val res = iidbCall("/assets/parents/$parent/gallery", body)
-            ?: return emptyMap<String, List<IiVariant>>() to "IIDB DIDN'T ANSWER · TRY AGAIN"
-        val groups = res.optJSONObject("groups") ?: JSONObject()
+        val groups = iidbCall("/assets/parents/$parent/gallery", body)?.optJSONObject("groups") ?: JSONObject().also { g2 ->
+            // grouped call refused: ask type by type
+            for (t in types) iidbCall("/assets/parents/$parent/gallery?asset_type=$t&limit=40&preferred_region=$region", null)?.let { g2.put(t, it) }
+        }
         val out = LinkedHashMap<String, List<IiVariant>>()
         for (t in types) {
             val arr = groups.optJSONObject(t)?.optJSONArray("items") ?: continue
@@ -389,6 +408,35 @@ object Scraper {
             Art.clear()
             AppState.toast("COVERS DONE · $found REPLACED")
         }
+    }
+
+    /** Runs every iiDB step for one game and returns a readable report (also in the log). */
+    fun diagnose(g: Game?): String {
+        val out = StringBuilder()
+        val key = Store.iidbKey
+        out.append("KEY: ").append(if (key.isEmpty()) "NOT SET" else "…" + key.takeLast(4) + " (" + key.length + " chars)").append('\n')
+        if (key.isEmpty()) return out.append("Paste your key in Settings → IIDB API KEY first.").toString()
+        val me = iidbCall("/me/access", null)
+        out.append("ACCESS: ").append(if (me == null) "FAILED (see log below)" else "OK").append('\n')
+        val title = g?.title ?: "Mario Kart Wii"
+        val sr = iidbCall("/search/parents?q=" + URLEncoder.encode(title, "UTF-8") + "&limit=5", null)
+        val arr = sr?.optJSONArray("results")
+        out.append("SEARCH '").append(title).append("': ").append(arr?.length() ?: "FAILED").append(" results").append('\n')
+        for (i in 0 until minOf(arr?.length() ?: 0, 3)) arr!!.optJSONObject(i)?.let {
+            out.append("  #").append(it.optInt("parent_id")).append(' ').append(it.optString("name")).append(" · ").append(it.optString("primary_platform"))
+                .append(" · ").append(it.optInt("asset_count")).append(" assets").append('\n')
+        }
+        if (g != null) {
+            parentCache.remove(g.id)
+            val pid = iidbParent(g)
+            out.append("PICKED: ").append(pid ?: "NONE").append('\n')
+            if (pid != null) {
+                val art = iidbCall("/assets/parents/$pid?candidates_per_slot=1", null)?.optJSONObject("artwork")
+                out.append("SLOTS: ").append(art?.keys()?.asSequence()?.joinToString(", ") ?: "FAILED").append('\n')
+            }
+        }
+        val log = runCatching { File(Backup.dir(), "iidb-log.txt").readLines().takeLast(14).joinToString("\n") }.getOrDefault("")
+        return out.append("\nLAST REQUESTS:\n").append(log).toString()
     }
 
     /** Checks the key against iiDB. */
