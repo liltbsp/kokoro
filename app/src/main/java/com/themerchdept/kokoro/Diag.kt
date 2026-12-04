@@ -42,10 +42,7 @@ object Diag {
         Thread({
             while (true) {
                 main.post(pong)
-                val t0 = SystemClock.uptimeMillis()
                 Thread.sleep(1000)
-                // the whole app was paused by Android (in the background): not a freeze
-                if (SystemClock.uptimeMillis() - t0 > 2500) { lastPong = SystemClock.uptimeMillis(); continue }
                 val stuck = SystemClock.uptimeMillis() - lastPong
                 if (stuck > STALL_MS && !reported) {
                     reported = true

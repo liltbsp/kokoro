@@ -27,6 +27,10 @@ data class EmuProfile(
     val activity: String?,
     val mode: LaunchMode,
     val extra: String = "",
+    /** App names to find it by when the package isn't known (letters/digits only, e.g. "XENDROID"). */
+    val labels: List<String> = emptyList(),
+    /** If ACTION_VIEW isn't handled: (activity class, extra key) pairs to try; "" key = ACTION_VIEW to that activity. */
+    val fallbacks: List<Pair<String, String>> = emptyList(),
 )
 
 object Emulators {
@@ -53,12 +57,59 @@ object Emulators {
             "org.yuzu.yuzu_emu.activities.EmulationActivity", LaunchMode.VIEW_URI),
         EmuProfile("m64plus", "M64PLUS FZ", listOf("org.mupen64plusae.v3.fzurita"),
             "paulscode.android.mupen64plusae.SplashActivity", LaunchMode.VIEW_URI),
+        // ---- found by package and/or by app name; ROM handed over with ACTION_VIEW like frontends do ----
+        EmuProfile("armsx3", "ARMSX3", listOf("com.armsx3.play", "com.armsx3"), null, LaunchMode.VIEW_URI, labels = listOf("ARMSX3")),
+        EmuProfile("rpcsx", "RPCSX", listOf("net.rpcsx"), null, LaunchMode.VIEW_URI, labels = listOf("RPCSX")),
+        EmuProfile("armsx2", "ARMSX2", listOf("come.nanodata.armsx2"), null, LaunchMode.VIEW_URI, labels = listOf("ARMSX2"),
+            fallbacks = listOf("come.nanodata.armsx2.EmulationActivity" to "bootPath", "xyz.aethersx2.android.EmulationActivity" to "bootPath")),
+        EmuProfile("azaharplus", "AZAHAR PLUS", emptyList(), null, LaunchMode.VIEW_URI, labels = listOf("AZAHARPLUS", "AZAHAR+"),
+            fallbacks = listOf("org.citra.citra_emu.activities.EmulationActivity" to "")),
+        EmuProfile("citra", "CITRA", listOf("org.citra.citra_emu", "org.citra.citra_emu.canary"),
+            "org.citra.citra_emu.activities.EmulationActivity", LaunchMode.VIEW_URI, labels = listOf("CITRA")),
+        EmuProfile("cemu", "CEMU", listOf("info.cemu.cemu", "info.cemu.Cemu"), null, LaunchMode.VIEW_URI, labels = listOf("CEMU")),
+        EmuProfile("edenduo", "EDEN DUO", emptyList(), null, LaunchMode.VIEW_URI, labels = listOf("EDENDUO"),
+            fallbacks = listOf("org.yuzu.yuzu_emu.activities.EmulationActivity" to "")),
+        EmuProfile("nyushu", "NYUSHU", emptyList(), null, LaunchMode.VIEW_URI, labels = listOf("NYUSHU"),
+            fallbacks = listOf("org.yuzu.yuzu_emu.activities.EmulationActivity" to "")),
+        EmuProfile("droiddeck", "DROID DECK", emptyList(), null, LaunchMode.VIEW_URI, labels = listOf("DROIDDECK")),
+        EmuProfile("gbaduo", "GBA DUO", emptyList(), null, LaunchMode.VIEW_URI, labels = listOf("GBADUO")),
+        EmuProfile("hakux", "HAKUX", emptyList(), null, LaunchMode.VIEW_URI, labels = listOf("HAKUX")),
+        EmuProfile("ppssppduo", "PPSSPP DUO", listOf("org.ppsspp.ppssppduo"), null, LaunchMode.VIEW_URI, labels = listOf("PPSSPPDUO"),
+            fallbacks = listOf("org.ppsspp.ppsspp.PpssppActivity" to "")),
+        EmuProfile("pokedaisy", "POKEDAISY", emptyList(), null, LaunchMode.VIEW_URI, labels = listOf("POKEDAISY")),
+        EmuProfile("xendroid", "XENDROID+", emptyList(), null, LaunchMode.VIEW_URI, labels = listOf("XENDROID", "XENDROIDPLUS")),
     )
+
+    private fun norm(s: String) = s.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' || it == '+' }.replace("+", "PLUS")
+
+    private var labelCache: Pair<Any, HashMap<String, String?>>? = null
+
+    /** Packages of installed apps whose name matches one of [p]'s labels (exact first, then "starts with"). */
+    private fun byLabel(ctx: Context, p: EmuProfile): String? {
+        if (p.labels.isEmpty()) return null
+        val key: Any = AppsRepo.apps
+        val cache = labelCache?.takeIf { it.first === key }?.second ?: HashMap<String, String?>().also { labelCache = key to it }
+        return cache.getOrPut(p.id) { findByLabel(ctx, p) }
+    }
+
+    private fun findByLabel(ctx: Context, p: EmuProfile): String? {
+        val want = p.labels.map { norm(it) }
+        val apps = AppsRepo.apps.map { it.label to it.pkg }.ifEmpty {
+            runCatching {
+                val pm = ctx.packageManager
+                pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                    .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
+            }.getOrDefault(emptyList())
+        }
+        val named = apps.map { (l, pkg) -> norm(l) to pkg }
+        return named.firstOrNull { (l, _) -> l in want }?.second
+            ?: named.firstOrNull { (l, _) -> want.any { w -> l.startsWith(w) } }?.second
+    }
 
     fun byId(id: String): EmuProfile? = all.firstOrNull { it.id == id }
 
     fun installedPackage(ctx: Context, p: EmuProfile): String? =
-        p.packages.firstOrNull { isInstalled(ctx, it) }
+        p.packages.firstOrNull { isInstalled(ctx, it) } ?: byLabel(ctx, p)
 
     @Suppress("DEPRECATION")
     fun isInstalled(ctx: Context, pkg: String): Boolean = try {
@@ -70,7 +121,9 @@ object Emulators {
 
     /** The profile id currently chosen for [sys]. */
     fun chosenFor(sys: GameSystem): String =
-        Store.settings.emuFor[sys.id]?.takeIf { it in sys.emus } ?: sys.emus.firstOrNull() ?: ""
+        Store.settings.emuFor[sys.id]?.takeIf { it in sys.emus }
+            ?: sys.emus.firstOrNull { id -> byId(id)?.let { installedPackage(App.instance, it) } != null }
+            ?: sys.emus.firstOrNull() ?: ""
 
     private fun provider(ctx: Context, f: File): Uri =
         FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
@@ -128,12 +181,31 @@ object Emulators {
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
 
+        val opts = if (displayId != null) ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle() else null
         return try {
-            val opts = if (displayId != null) ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle() else null
             ctx.startActivity(intent, opts)
             null
+        } catch (e: android.content.ActivityNotFoundException) {
+            fallback(ctx, prof, pkg, file, opts)
         } catch (e: Exception) {
             "${prof.name}: ${e.javaClass.simpleName.uppercase()}"
         }
+    }
+
+    /** The emulator didn't answer ACTION_VIEW: try its known activities, then just open it. Null = launched. */
+    private fun fallback(ctx: Context, prof: EmuProfile, pkg: String, file: File, opts: android.os.Bundle?): String? {
+        val uri = runCatching { provider(ctx, file) }.getOrNull() ?: return "CAN'T SHARE FILE"
+        ctx.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        for ((act, key) in prof.fallbacks) {
+            val i = if (key.isEmpty()) Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/octet-stream")
+            else Intent(Intent.ACTION_MAIN).putExtra(key, uri.toString())
+            i.component = ComponentName(pkg, act)
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            if (runCatching { ctx.startActivity(i, opts) }.isSuccess) return null
+        }
+        val main = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return "${prof.name} WON'T OPEN"
+        ctx.startActivity(main.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), opts)
+        AppState.toast("${prof.name} OPENED · PICK THE GAME THERE")
+        return null
     }
 }

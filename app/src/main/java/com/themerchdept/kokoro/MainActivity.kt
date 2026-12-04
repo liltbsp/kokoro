@@ -45,6 +45,8 @@ class App : Application() {
         AppState.palette = Palettes.byId(Store.settings.palette)
         Library.loadCache(this)
         Perf.applyLite()
+        Thor.install(this)
+        NotifEdge.install()
     }
 
     override fun onTrimMemory(level: Int) {
@@ -236,6 +238,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         hideBars(window)
         AppState.nowPlaying = null
+        NotifEdge.sync()
         // Without being the default home app, Android hands the home button (and the bottom screen) to Quickstep.
         if (!isDefaultHome() && !askedHome) {
             askedHome = true

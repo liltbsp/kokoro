@@ -1,5 +1,9 @@
 package com.themerchdept.kokoro
 
+import androidx.compose.ui.graphics.toArgb
+
+import androidx.compose.ui.graphics.asAndroidBitmap
+
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -54,10 +58,11 @@ object AppsRepo {
 
     private val iconCache = HashMap<String, ImageBitmap?>()
 
-    /** The app's icon, or the custom one picked from a file. */
+    /** The app's icon (or the custom one picked from a file), stamped in the theme's ink if ICON LOOK says so. */
     fun icon(app: AppEntry): ImageBitmap? {
-        val path = Store.appIcons[app.id] ?: return app.icon
-        return iconCache.getOrPut(path) { runCatching { android.graphics.BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull() } ?: app.icon
+        val path = Store.appIcons[app.id]
+        val base = path?.let { iconCache.getOrPut(it) { runCatching { android.graphics.BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() } } ?: app.icon
+        return IconFx.apply(app.id, path ?: "", base)
     }
 
     /** Apps in the user's custom order. */
@@ -248,5 +253,57 @@ object Music {
     private fun release() {
         runCatching { mp?.release() }
         mp = null
+    }
+}
+
+
+/**
+ * ICON LOOK: "stamp" turns an icon into a one-colour mark. Each pixel is thresholded on brightness
+ * (like Photoshop's Threshold); the dark half drops out (the lighter-colour blend lets the tile show through)
+ * and the light half is painted in the theme's ink. INVERTED keeps the dark half instead, for dark logos
+ * on light squares. See-through pixels always stay see-through.
+ */
+object IconFx {
+    val names = listOf("AUTO", "NORMAL", "STAMP", "STAMP INVERTED")
+    private val cache = HashMap<String, ImageBitmap>()
+
+    /** 0 normal, 1 stamp, 2 inverted stamp, for [appId] right now. */
+    fun mode(appId: String): Int = when (Store.iconFx[appId] ?: 0) {
+        1 -> 0
+        2 -> 1
+        3 -> 2
+        else -> if (Store.settings.iconStyle == 1) 1 else 0
+    }
+
+    fun apply(appId: String, src: String, base: ImageBitmap?): ImageBitmap? {
+        base ?: return null
+        val m = mode(appId)
+        if (m == 0) return base
+        val ink = AppState.palette.ink.toArgb()
+        val t = Store.settings.iconThreshold
+        val key = "$appId|$src|$m|$t|$ink"
+        cache[key]?.let { return it }
+        val out = runCatching { stamp(base.asAndroidBitmap(), t, m == 2, ink).asImageBitmap() }.getOrNull() ?: return base
+        if (cache.size > 400) cache.clear()
+        cache[key] = out
+        return out
+    }
+
+    private fun stamp(src: android.graphics.Bitmap, t: Int, invert: Boolean, ink: Int): android.graphics.Bitmap {
+        val b = if (src.config == android.graphics.Bitmap.Config.HARDWARE) src.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else src
+        val w = b.width
+        val h = b.height
+        val px = IntArray(w * h)
+        b.getPixels(px, 0, w, 0, 0, w, h)
+        val inkRgb = ink and 0x00FFFFFF
+        for (i in px.indices) {
+            val c = px[i]
+            val a = c ushr 24
+            if (a < 128) { px[i] = 0; continue }
+            val lum = (((c shr 16) and 0xFF) * 299 + ((c shr 8) and 0xFF) * 587 + (c and 0xFF) * 114) / 1000
+            val light = lum >= t
+            px[i] = if (light != invert) (0xFF shl 24) or inkRgb else 0
+        }
+        return android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888)
     }
 }

@@ -101,6 +101,19 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
   - It holds the app icon, full image, a SHOW FULL IMAGE on/off switch, and whether the icon sits on top of the image.
   - For game-apps it also has every game slot: box art, grid icon, hero, logo, screenshot, GIF, video and jingle.
 - **Game-apps look like games everywhere**: the top screen shows the full game showcase (box art, GIF corner, stats, video panel, hero wallpaper, jingle), and Apps, Home, the dock and folders use their game art. X opens the game menu, and APP OPTIONS… there leads to the app menu.
+- **KOKOMANAGER (0.8)**: KOKORO's replacement for the AYN menu. Press the AYN button and it opens over the bottom screen, above any game.
+  - **POWER**: performance mode (Standard / Performance / High), fan (Off / Quiet / Smart / Sport / Custom), custom fan speed, direct power, clean memory, and a per-game profile.
+  - **SCREEN**: bottom screen off, brightness, volume, stick lights, controller style (Xbox / Odin / off).
+  - **QUICK**: Wi-Fi, Bluetooth, airplane mode, Do Not Disturb, screenshot of the top screen, which menu the AYN button opens.
+  - **APPS**: ClusterTune (left/right switches profiles, A opens it), Proton VPN (A quick-connects or disconnects, shows when the VPN is up), Blip, Bifrost, system settings and KOKORO settings. Apps open on the top screen.
+  - **Stick lights + Bifrost**: with Bifrost installed, STICK LIGHTS cycles through your saved Bifrost presets (or hands the lights back to Bifrost). In Bifrost, turn on *Allow third-party LED control* and *Let apps start presets and reactive modes*. Game profiles remember the preset too.
+  - Live stats: battery, CPU and GPU temperature, RAM, clock and what's playing.
+  - **Per-game profiles**: save a performance + fan setting for a game; KOKORO switches to it when the game starts and puts things back when you return.
+  - Long-press the AYN button to turn the bottom screen off; press it again to turn it back on.
+  - Uses the Thor's built-in root helper (PServerBinder), so no root, Shizuku or PC is needed. While KOKOMANAGER is on, AYN's stock menu is paused; turn **KOKOMANAGER** off in Settings → SYSTEM to bring it back (it also comes back after a reboot if KOKORO is uninstalled).
+- **More emulators (0.8.1)**: KOKORO now finds emulators by their app name too, so forks work without knowing their package. New: ARMSX3 and RPCSX (PS3), Azahar Plus and Citra (3DS), ARMSX2 (PS2), Cemu (Wii U), Eden Duo and Nyushu (Switch), Droid Deck (Steam / PC), GBA Duo (GBA/GB/GBC), hakuX (Xbox), PPSSPP Duo (PSP), PokeDaisy (Pokemon games and ROM hacks), Xendroid+ (Xbox 360). New systems: PS3 (`ps3`), Wii U (`wiiu`), Xbox (`xbox`), Xbox 360 (`xbox360`), Steam/PC (`steam`), and a POKEMON & ROM HACKS shelf (`pokemon` or `romhacks` folder) that opens in PokeDaisy. Each system defaults to the first of its emulators that's installed; change it per system in Settings → GAMES → EMULATORS. If an emulator won't take a file directly, KOKORO opens it so you can pick the game there.
+- **ICON LOOK**: Settings → LOOK → ICON LOOK: STAMP turns app icons into one-colour marks in the theme's ink (threshold, then a lighter-colour blend so the dark parts drop out). ICON THRESHOLD sets the cut-off. Each app's ICON & FULL IMAGE menu has an ICON LOOK row: AUTO, NORMAL, STAMP or STAMP INVERTED (for dark logos on light squares).
+- **Edge swipe for notifications**: swipe in from the right edge of either screen, over any app, to open notifications (Settings → SYSTEM → EDGE SWIPE: KOKORO only, everywhere but games, or everywhere).
 - **0.7.7 stability**:
   - Black box: crashes are written to `Kokoro/crash-log.txt`, and any UI freeze over 4 seconds is written to `Kokoro/freeze-log.txt` (what it was stuck on, plus memory use).
   - GIFs decode at tile size and only redraw when their frame changes, so they use far less memory and battery.

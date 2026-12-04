@@ -319,13 +319,13 @@ object ConfigPage {
 
     /** Settings are grouped into tabs; L2/R2 or a sideways swipe flips between them. */
     private val tabs = listOf(
-        "LOOK" to listOf("THEME", "TILE SHAPE", "ICONS PER PAGE", "FOLDER VIEW", "GAME WALLPAPER", "AMBIENT MOTION", "LOADING SCREEN", "LAUNCH SPEED", "BOOT ANIMATION"),
+        "LOOK" to listOf("THEME", "ICON LOOK", "ICON THRESHOLD", "TILE SHAPE", "ICONS PER PAGE", "FOLDER VIEW", "GAME WALLPAPER", "AMBIENT MOTION", "LOADING SCREEN", "LAUNCH SPEED", "BOOT ANIMATION"),
         "GAMES" to listOf("GAMES OPEN ON", "EMULATORS", "ROM FOLDER", "RESCAN LIBRARY", "LOW RAM MODE", "NOW PLAYING SCREEN", "ALWAYS LITE", "GAME JINGLES", "HIDDEN ITEMS"),
         "ART" to listOf("IIDB API KEY", "IIDB CHECK", "AUTO ART FOR NEW GAMES", "SCRAPE MISSING ART", "REDO COVERS (NO BANNERS)"),
         "CONTROLS" to listOf("BUTTON LAYOUT", "SWAP SCREENS", "HAPTICS", "UI SOUNDS"),
         "MUSIC" to listOf("LAUNCHER MUSIC", "MUSIC FOLDER", "SHUFFLE", "MUSIC VOLUME", "MUSIC DURING GAMES", "RESCAN MUSIC", "OPEN MUSIC PLAYER"),
         "KEYBOARD" to listOf("KOKOBOARD", "KEYBOARD SHORTCUT", "TRACKPAD CLICKS", "TRACKPAD SPEED", "CURSOR", "CURSOR FROM FILE"),
-        "SYSTEM" to listOf("SET AS HOME SCREEN", "NOTIFICATIONS", "NOTIFICATION POP-UPS", "FILE ACCESS", "SYSTEM SETTINGS", "BACKUP", "ABOUT"),
+        "SYSTEM" to listOf("KOKOMANAGER", "OPEN KOKOMANAGER", "AUTO GAME PROFILES", "SET AS HOME SCREEN", "NOTIFICATIONS", "NOTIFICATION POP-UPS", "EDGE SWIPE", "FILE ACCESS", "SYSTEM SETTINGS", "BACKUP", "ABOUT"),
     )
     private var tab by androidx.compose.runtime.mutableIntStateOf(0)
     private fun key() = "config:" + tab
@@ -488,8 +488,20 @@ object ConfigPage {
                 { "${Store.settings.trackSpeed}" }, change = { d -> Store.update { it.copy(trackSpeed = (it.trackSpeed + d).coerceIn(1, 5)) } }),
             Opt("NOTIFICATIONS", "Let KOKORO read notifications so they show in its bell, pop-ups and app badges instead of Android's shade. Press A to grant access.",
                 { if (Notifs.hasAccess()) "ON · ${Notifs.count}" else "NEEDS ACCESS" }, press = { if (Notifs.hasAccess()) Notifs.toggle() else Notifs.requestAccess() }),
+            Opt("EDGE SWIPE", "Swipe in from the right edge of either screen to open notifications. EVERYWHERE works over any app; EVERYWHERE BUT GAMES leaves game touch screens alone.",
+                { NotifEdge.modeNames[Store.settings.edgeNotifs.coerceIn(0, 2)] }, change = { d -> Store.update { it.copy(edgeNotifs = (it.edgeNotifs + d).mod(3)) } }),
+            Opt("ICON LOOK", "STAMP turns every app icon into a one-colour mark in the theme's ink: light parts stay, dark parts drop out so the tile shows through. Override single apps in their ICON & FULL IMAGE menu, including STAMP INVERTED for dark logos.",
+                { if (Store.settings.iconStyle == 1) "STAMP" else "NORMAL" }, change = { Store.update { it.copy(iconStyle = 1 - it.iconStyle) } }),
+            Opt("ICON THRESHOLD", "How bright a pixel must be to stay in a stamped icon. Lower keeps more of the icon.",
+                { "${Store.settings.iconThreshold}" }, change = { d -> Store.update { it.copy(iconThreshold = (it.iconThreshold + d * 16).coerceIn(16, 240)) } }),
             Opt("NOTIFICATION POP-UPS", "Show a banner on the showcase screen when something new arrives.",
                 { if (Store.settings.notifPopups) "ON" else "OFF" }, change = { Store.update { it.copy(notifPopups = !it.notifPopups) } }),
+            Opt("KOKOMANAGER", "What the AYN button opens: KOKOMANAGER (performance, fan, lights, screens, quick toggles, stats) or AYN's stock menu. KOKOMANAGER pauses AYN's menu while it's in charge.",
+                { if (Store.settings.kokoManager) "ON" else "AYN MENU" }, change = { Thor.setManager(!Store.settings.kokoManager) }),
+            Opt("OPEN KOKOMANAGER", "Open it now on the bottom screen. Long-press the AYN button to turn the bottom screen off; press it again to turn it back on.",
+                { if (Thor.helper) "HELPER OK" else "NO HELPER" }, press = { KokoManager.show() }),
+            Opt("AUTO GAME PROFILES", "Save a performance + fan setting per game in KOKOMANAGER; it switches when the game starts and goes back when you return.",
+                { if (Store.settings.gameProfiles) "ON · ${Thor.profiles.size} SAVED" else "OFF" }, change = { Store.update { it.copy(gameProfiles = !it.gameProfiles) } }),
             Opt("SYSTEM SETTINGS", "Open the Thor's real Android settings.", { "" },
                 press = { AppState.openSystemSettings() }),
             Opt("SET AS HOME SCREEN", "Make Kokoro the home app. Required so the home button — and the bottom screen — never fall back to Quickstep.",

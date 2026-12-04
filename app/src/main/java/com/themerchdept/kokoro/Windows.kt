@@ -95,7 +95,7 @@ fun GridWindow() {
             AppState.menuGame?.let { GameMenu.View(it) }
             AppState.appMenu?.let { AppMenu.View(it) }
             if (ArtBrowser.isOpen) ArtBrowser.Grid()
-            if (Notifs.open) Notifs.Center()
+            if (Notifs.open && !NotifEdge.panelShowing) Notifs.Center()
             if (TileMenu.isOpen) TileMenu.View()
             if (FileArt.isOpen) FileArt.View()
             if (FolderPicker.isOpen) FolderPicker.View()

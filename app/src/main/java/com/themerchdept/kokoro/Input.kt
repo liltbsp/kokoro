@@ -21,7 +21,7 @@ object Input {
         }
     }
 
-    private fun map(code: Int): Act? {
+    fun map(code: Int): Act? {
         val n = Store.settings.nintendo
         return when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> Act.UP

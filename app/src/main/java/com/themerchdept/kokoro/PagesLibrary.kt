@@ -313,8 +313,11 @@ object HomePage {
                 Box(Modifier.fillMaxHeight().aspectRatio(0.92f).padding(top = 10.u, bottom = 40.u, end = 26.u)) {
                     val st = Folders.style(t.key)
                     val glyph = glyphByName(st.glyph) ?: t.glyph
-                    Panel(Modifier.fillMaxSize().tap("bigtile") { t.open() }, fill = fill, cut = 26f, stroke = 3f, shadow = 10f) {
-                        val hasArt = Box(Modifier.matchParentSize().bevelled(26f)) { TileArt(st) }.let { st.activeArt.isNotEmpty() }
+                    val artOn = st.activeArt.isNotEmpty() && java.io.File(st.activeArt).isFile
+                    // with art: same frame as game covers and app images (plain surface band, even bevel)
+                    Panel(Modifier.fillMaxSize().tap("bigtile") { t.open() }, fill = if (artOn) pal.surf else fill, cut = 26f, stroke = 3f, shadow = 10f) {
+                        val hasArt = artOn
+                        if (artOn) Box(Modifier.matchParentSize().bevelled(26f)) { TileArt(st) }
                         if (!hasArt) Tx("%02d".format(idx + 1), 18f, pal.on(fill), head = true, modifier = Modifier.align(Alignment.TopStart).padding(16.u))
                         if (st.showIcon) Box(Modifier.align(Alignment.Center)) {
                             if (t.app != null) {

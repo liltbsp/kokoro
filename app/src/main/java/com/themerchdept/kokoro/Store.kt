@@ -64,13 +64,25 @@ data class Settings(
     val musicVolume: Int = 7,
     /** Keep launcher music playing while a game runs. */
     val musicInGames: Boolean = false,
+    /** KOKOMANAGER answers the AYN button instead of AYN's stock menu. */
+    val kokoManager: Boolean = true,
+    /** Switch performance/fan per game automatically. */
+    val gameProfiles: Boolean = true,
+    /** Bifrost preset KOKORO keeps playing on the sticks ("" = Bifrost decides). */
+    val ledPreset: String = "",
+    /** Right-edge swipe for notifications: 0 KOKORO only, 1 everywhere but games, 2 everywhere. */
+    val edgeNotifs: Int = 1,
+    /** App icons: 0 normal, 1 stamped in the theme's ink. */
+    val iconStyle: Int = 0,
+    /** Brightness cut-off for stamped icons, 0..255. */
+    val iconThreshold: Int = 128,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("palette", palette); put("swap", swap); put("gameDisplay", gameDisplay)
         put("nintendo", nintendo); put("sounds", sounds); put("bgm", bgm); put("romsRoot", romsRoot)
         put("loader", loader); put("ambient", ambient)
         put("shape", shape); put("launchSpeed", launchSpeed); put("bootAnim", bootAnim)
-        put("haptics", haptics); put("autoScrape", autoScrape); put("gridSize", gridSize); put("notifPopups", notifPopups); put("jingleMode", jingleMode); put("wallpaper", wallpaper); put("trackSpeed", trackSpeed); put("cursor", cursor); put("artGrid", artGrid); put("kbShortcut", kbShortcut); put("lowRam", lowRam); put("alwaysLite", alwaysLite); put("npScreen", npScreen); put("musicDir", musicDir); put("musicShuffle", musicShuffle); put("musicVolume", musicVolume); put("musicInGames", musicInGames)
+        put("haptics", haptics); put("autoScrape", autoScrape); put("gridSize", gridSize); put("notifPopups", notifPopups); put("jingleMode", jingleMode); put("wallpaper", wallpaper); put("trackSpeed", trackSpeed); put("cursor", cursor); put("artGrid", artGrid); put("kbShortcut", kbShortcut); put("lowRam", lowRam); put("alwaysLite", alwaysLite); put("npScreen", npScreen); put("musicDir", musicDir); put("musicShuffle", musicShuffle); put("musicVolume", musicVolume); put("musicInGames", musicInGames); put("kokoManager", kokoManager); put("gameProfiles", gameProfiles); put("ledPreset", ledPreset); put("edgeNotifs", edgeNotifs); put("iconStyle", iconStyle); put("iconThreshold", iconThreshold)
         put("emuFor", JSONObject().apply { emuFor.forEach { (k, v) -> put(k, v) } })
     }
 
@@ -109,6 +121,12 @@ data class Settings(
                 musicShuffle = o.optBoolean("musicShuffle", true),
                 musicVolume = o.optInt("musicVolume", 7),
                 musicInGames = o.optBoolean("musicInGames", false),
+                kokoManager = o.optBoolean("kokoManager", true),
+                gameProfiles = o.optBoolean("gameProfiles", true),
+                ledPreset = o.optString("ledPreset", ""),
+                edgeNotifs = o.optInt("edgeNotifs", 1),
+                iconStyle = o.optInt("iconStyle", 0),
+                iconThreshold = o.optInt("iconThreshold", 128),
             )
         }
     }
@@ -172,6 +190,15 @@ object Store {
         if (key.startsWith("game:")) Scraper.forgetMiss(key.removePrefix("game:"))
     }
 
+    /** Per-app ICON LOOK: 0 auto, 1 normal, 2 stamp, 3 stamp inverted. */
+    var iconFx by mutableStateOf<Map<String, Int>>(emptyMap())
+        private set
+
+    fun setIconFx(id: String, mode: Int) {
+        iconFx = if (mode == 0) iconFx - id else iconFx + (id to mode)
+        prefs.edit().putString("iconFx", JSONObject().apply { iconFx.forEach { (k, v) -> put(k, v) } }.toString()).apply()
+    }
+
     /** Hidden apps ("app:pkg/activity") and games (game id). */
     var hidden by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -215,6 +242,10 @@ object Store {
         iidbKey = prefs.getString("iidbKey", "") ?: ""
         dock = runCatching { JSONArray(prefs.getString("dock", "[]")).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
         hidden = prefs.getStringSet("hidden", emptySet())?.toSet() ?: emptySet()
+        iconFx = runCatching {
+            val o = JSONObject(prefs.getString("iconFx", "{}")!!)
+            buildMap { o.keys().forEach { put(it, o.getInt(it)) } }
+        }.getOrDefault(emptyMap())
         Folders.load(prefs)
         gameApps = prefs.getStringSet("gameApps", emptySet())?.toSet() ?: emptySet()
         names = runCatching {

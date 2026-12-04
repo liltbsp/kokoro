@@ -74,6 +74,9 @@ object FileArt {
             out += FRow("SHOW FULL IMAGE", { if (st.artOn) "ON" else "OFF" }, {
                 if (st.art.isEmpty()) AppState.error("PICK A FULL IMAGE FIRST") else { Folders.setStyle(key) { it.copy(artOn = !it.artOn) }; Sfx.play(Sfx.S.TOGGLE) }
             })
+            out += FRow("ICON LOOK", { IconFx.names[(Store.iconFx[a.id] ?: 0).coerceIn(0, 3)] }, {
+                Store.setIconFx(a.id, ((Store.iconFx[a.id] ?: 0) + 1) % 4); Sfx.play(Sfx.S.TOGGLE)
+            }) { Store.setIconFx(a.id, 0); AppState.toast("ICON LOOK: AUTO") }
             out += FRow("ICON ON TOP OF IMAGE", { if (st.showIcon) "ON" else "OFF" }, { Folders.setStyle(key) { it.copy(showIcon = !it.showIcon) }; Sfx.play(Sfx.S.TOGGLE) })
         }
         val g = game
