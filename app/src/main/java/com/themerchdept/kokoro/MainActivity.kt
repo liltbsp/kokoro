@@ -39,6 +39,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        Diag.install(this)
         Store.init(this)
         Sfx.init(this)
         AppState.palette = Palettes.byId(Store.settings.palette)
