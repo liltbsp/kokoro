@@ -20,19 +20,20 @@ import androidx.compose.ui.Modifier
 object QuickMenu {
     private data class Item(val label: String, val glyph: G, val run: () -> Unit)
 
+    // most-used first
     private val items = listOf(
-        Item("NOTIFICATIONS", G.BELL) { AppState.quick = false; Notifs.toggle() },
+        Item("HOME", G.STAR) { AppState.goHome(); Sfx.play(Sfx.S.BACK) },
         Item("SEARCH", G.SEARCH) { open(Page.Search) },
-        Item("TRACKPAD", G.PAD) { AppState.quick = false; KB.openTrackpad() },
-        Item("NEW FOLDER", G.FOLDER) { AppState.quick = false; TileMenu.newFolder(false) },
-        Item("NEW SMART FOLDER", G.SPARKLE) { AppState.quick = false; TileMenu.newFolder(true) },
+        Item("KOKOMANAGER", G.METER) { AppState.quick = false; KokoManager.show() },
+        Item("NOTIFICATIONS", G.BELL) { AppState.quick = false; Notifs.toggle() },
+        Item("SETTINGS", G.GEAR) { open(Page.Config) },
         Item("APPS", G.GRID) { open(Page.Apps) },
         Item("MUSIC", G.NOTE) { open(Page.Tunes) },
-        Item("STATS & BADGES", G.TROPHY) { open(Page.Stats) },
-        Item("SETTINGS", G.GEAR) { open(Page.Config) },
         Item("SWAP SCREENS", G.PAD) { AppState.quick = false; AppState.swapScreens() },
+        Item("NEW FOLDER", G.FOLDER) { AppState.quick = false; TileMenu.newFolder(false) },
+        Item("NEW SMART FOLDER", G.SPARKLE) { AppState.quick = false; TileMenu.newFolder(true) },
+        Item("STATS & BADGES", G.TROPHY) { open(Page.Stats) },
         Item("RESCAN LIBRARY", G.DISC) { AppState.quick = false; AppState.rescan() },
-        Item("HOME", G.STAR) { AppState.goHome(); Sfx.play(Sfx.S.BACK) },
     )
 
     private fun open(p: Page) {
