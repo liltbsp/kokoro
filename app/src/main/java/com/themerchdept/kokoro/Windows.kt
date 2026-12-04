@@ -314,7 +314,7 @@ private fun BoxScope.BadgePopup(b: Badge) {
 @Composable
 private fun bootProgress(): Float {
     val tr = rememberInfiniteTransition(label = "boot")
-    val t by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart), label = "bootT")
+    val t by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart), label = "bootT")
     return t
 }
 
