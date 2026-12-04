@@ -289,21 +289,58 @@ object IconFx {
         return out
     }
 
-    private fun stamp(src: android.graphics.Bitmap, t: Int, invert: Boolean, ink: Int): android.graphics.Bitmap {
-        val b = if (src.config == android.graphics.Bitmap.Config.HARDWARE) src.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else src
+    /**
+     * Works at twice the size, softens it slightly (a small blur) so curves don't step, then thresholds.
+     * Pixels right at the cut-off get a half-strength edge, which keeps the outline smooth.
+     */
+    fun stamp(src: android.graphics.Bitmap, t: Int, invert: Boolean, ink: Int): android.graphics.Bitmap {
+        val base = if (src.config == android.graphics.Bitmap.Config.HARDWARE) src.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else src
+        val scale = if (maxOf(base.width, base.height) < 400) 2 else 1
+        val b = if (scale == 1) base else android.graphics.Bitmap.createScaledBitmap(base, base.width * scale, base.height * scale, true)
         val w = b.width
         val h = b.height
         val px = IntArray(w * h)
         b.getPixels(px, 0, w, 0, 0, w, h)
-        val inkRgb = ink and 0x00FFFFFF
+        // brightness (see-through counts as dark) and coverage, per pixel
+        val lum = FloatArray(w * h)
+        val cov = FloatArray(w * h)
         for (i in px.indices) {
             val c = px[i]
-            val a = c ushr 24
-            if (a < 128) { px[i] = 0; continue }
-            val lum = (((c shr 16) and 0xFF) * 299 + ((c shr 8) and 0xFF) * 587 + (c and 0xFF) * 114) / 1000
-            val light = lum >= t
-            px[i] = if (light != invert) (0xFF shl 24) or inkRgb else 0
+            val a = (c ushr 24) / 255f
+            lum[i] = ((((c shr 16) and 0xFF) * 299 + ((c shr 8) and 0xFF) * 587 + (c and 0xFF) * 114) / 1000f) * a
+            cov[i] = a
+        }
+        val bl = blur(lum, w, h)
+        val bc = blur(cov, w, h)
+        val inkRgb = ink and 0x00FFFFFF
+        val soft = 10f
+        for (i in px.indices) {
+            if (bc[i] < 0.35f) { px[i] = 0; continue }
+            // un-premultiply so edges of a light logo don't read as dark
+            val l = bl[i] / bc[i].coerceAtLeast(0.01f)
+            var k = ((l - (t - soft)) / (2 * soft)).coerceIn(0f, 1f)
+            if (invert) k = 1f - k
+            val alpha = (k * ((bc[i] - 0.35f) / 0.3f).coerceIn(0f, 1f) * 255f).toInt()
+            px[i] = if (alpha <= 0) 0 else (alpha shl 24) or inkRgb
         }
         return android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888)
+    }
+
+    /** Small 5-tap separable blur (radius 2, weights 1-4-6-4-1). */
+    private fun blur(v: FloatArray, w: Int, h: Int): FloatArray {
+        val k = floatArrayOf(1f, 4f, 6f, 4f, 1f)
+        val tmp = FloatArray(v.size)
+        val out = FloatArray(v.size)
+        for (y in 0 until h) for (x in 0 until w) {
+            var s = 0f
+            for (j in -2..2) s += v[y * w + (x + j).coerceIn(0, w - 1)] * k[j + 2]
+            tmp[y * w + x] = s / 16f
+        }
+        for (y in 0 until h) for (x in 0 until w) {
+            var s = 0f
+            for (j in -2..2) s += tmp[(y + j).coerceIn(0, h - 1) * w + x] * k[j + 2]
+            out[y * w + x] = s / 16f
+        }
+        return out
     }
 }
