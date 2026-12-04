@@ -27,6 +27,9 @@ data class AppEntry(val label: String, val pkg: String, val activity: String, va
     val id: String get() = "$pkg/$activity"
 }
 
+/** The name KOKORO shows for an app: yours if you renamed it, otherwise Android's. */
+val AppEntry.displayName: String get() = Store.names["app:$id"] ?: label
+
 object AppsRepo {
     var apps by mutableStateOf<List<AppEntry>>(emptyList())
         private set
@@ -69,7 +72,7 @@ object AppsRepo {
         ctx.startActivity(i, opts)
         null
     } catch (e: Exception) {
-        "CAN'T OPEN ${app.label.uppercase()}"
+        "CAN'T OPEN ${app.displayName.uppercase()}"
     }
 
     fun openInfo(ctx: Context, app: AppEntry) {

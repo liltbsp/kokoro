@@ -126,7 +126,7 @@ object Dock {
                 ) { Glyph(G.PLUS, if (sel) pal.acc else pal.soft, Modifier.size(18.u), shadow = false) }
             }
             if (sel && app != null) {
-                Chip(app.label.uppercase().take(14), pal.ink, 8f, modifier = Modifier.align(Alignment.TopCenter).offset(0.u, (-24).u))
+                Chip(app.displayName.uppercase().take(14), pal.ink, 8f, modifier = Modifier.align(Alignment.TopCenter).offset(0.u, (-24).u))
             }
         }
     }

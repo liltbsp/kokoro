@@ -40,6 +40,17 @@ class LibIndex(val games: List<Game>) {
 object Library {
     var index by mutableStateOf(LibIndex(emptyList()))
         private set
+    /** Games exactly as scanned (before your custom names). */
+    private var raw: List<Game> = emptyList()
+
+    private fun named(list: List<Game>): LibIndex {
+        raw = list
+        val n = Store.names
+        return LibIndex(if (n.isEmpty()) list else list.map { g -> n["game:" + g.id]?.let { g.copy(title = it) } ?: g })
+    }
+
+    /** Re-applies custom names after a rename. */
+    fun renamed() { index = named(raw) }
     var scanning by mutableStateOf(false)
         private set
     var lastError by mutableStateOf<String?>(null)
@@ -70,7 +81,7 @@ object Library {
                 val o = a.getJSONObject(i)
                 list += Game(o.getString("i"), o.getString("s"), o.getString("d"), o.getString("p"), o.getString("b"), o.getString("t"))
             }
-            index = LibIndex(list)
+            index = named(list)
         }
     }
 
@@ -112,7 +123,7 @@ object Library {
         }
         if (!root.isDirectory) lastError = "ROM FOLDER NOT FOUND"
         else if (result.isEmpty()) lastError = "NO GAMES FOUND IN ${root.name.uppercase()}"
-        index = LibIndex(result)
+        index = named(result)
         scanning = false
         withContext(Dispatchers.IO) { saveCache(ctx, result) }
         if (result.size >= 500) Store.checkBadges()

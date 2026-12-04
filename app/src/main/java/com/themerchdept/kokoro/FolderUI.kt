@@ -164,7 +164,7 @@ object FolderPage {
                     is FItem.GameItem -> rememberArt(item.game, Art.Kind.ICON) ?: rememberArt(item.game, Art.Kind.COVER)
                     is FItem.AppItem -> AppsRepo.icon(item.app)
                 }
-                ArtTile(item.key, sel, img, when (item) { is FItem.GameItem -> item.game.title; is FItem.AppItem -> item.app.label })
+                ArtTile(item.key, sel, img, when (item) { is FItem.GameItem -> item.game.title; is FItem.AppItem -> item.app.displayName })
                 return@Box
             }
             ShapedTile(item.key, sel, fill, cut = 12f, stroke = 1.8f, shadow = 3f) { round ->
@@ -181,7 +181,7 @@ object FolderPage {
                         Column(Modifier.fillMaxSize().padding(if (round) 14.u else 8.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                             AppsRepo.icon(item.app)?.let { Image(it, null, Modifier.size(42.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(36.u))
                             Spacer(Modifier.height(4.u))
-                            Tx(item.app.label.uppercase(), 8.5f, pal.on(fill), maxLines = 1, align = TextAlign.Center)
+                            Tx(item.app.displayName.uppercase(), 8.5f, pal.on(fill), maxLines = 1, align = TextAlign.Center)
                         }
                         with(Notifs) { Dot(item.app.pkg) }
                     }
@@ -202,7 +202,7 @@ object FolderPage {
                 Column(Modifier.weight(1f)) {
                     Chip("APP", pal.surf, 11f)
                     Spacer(Modifier.height(12.u))
-                    Tx(it.app.label.uppercase(), 40f, head = true, maxLines = 2)
+                    Tx(it.app.displayName.uppercase(), 40f, head = true, maxLines = 2)
                 }
             }
             null -> ShowcaseIdle()

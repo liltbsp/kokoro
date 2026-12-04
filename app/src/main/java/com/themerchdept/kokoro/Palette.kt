@@ -48,7 +48,7 @@ object Palettes {
         Palette("red", "RED", "HOTWIRE", Color(0xFFEE5A5A), Color(0xFFFFFFFF), Color(0xFF7A2A2A), Color(0xFFF08A85), Color(0xFF1E0E0E)),
         Palette("green", "GREEN", "GREENSCREEN", Color(0xFF8EE07A), Color(0xFFF4FFEF), Color(0xFF1E9E4A), Color(0xFF63D27F), Color(0xFF12301C)),
         // dark theme: black field, pumpkin accent, bone-white ink for text and keylines
-        Palette("halloween", "BLACK / ORANGE", "WITCHHOUR", Color(0xFF121212), Color(0xFF242424), Color(0xFFFF7518), Color(0xFFFFA24A), Color(0xFFFFE8CF)),
+        Palette("halloween", "BLACK / ORANGE", "WITCHING HOUR", Color(0xFF121212), Color(0xFF242424), Color(0xFFFF7518), Color(0xFFFFA24A), Color(0xFFFFE8CF)),
         Palette("creme", "CREME", "SOFTSERVE", Color(0xFFEFE3CC), Color(0xFFFFF9EE), Color(0xFFC97B4A), Color(0xFFE8B98A), Color(0xFF3B2A1E)),
     )
 

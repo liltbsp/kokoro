@@ -136,7 +136,7 @@ object HomePage {
         }
         Store.pinned.forEach { id ->
             AppsRepo.byId(id)?.let { app ->
-                out += Tile("app:$id", app.label.uppercase().take(8), app.label.uppercase(), null, null, null, "ANDROID APP", app) { AppState.launchApp(app) }
+                out += Tile("app:$id", app.displayName.uppercase().take(8), app.displayName.uppercase(), null, null, null, "ANDROID APP", app) { AppState.launchApp(app) }
             }
         }
         out += Tile("apps", "APPS", "ANDROID APPS", null, G.GRID, AppsRepo.apps.size, "EVERYTHING ELSE ON THE THOR") { AppState.push(Page.Apps) }

@@ -85,7 +85,7 @@ object AppsPage {
                                         Column(Modifier.fillMaxSize().padding(if (round) 14.u else 8.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                             AppsRepo.icon(app)?.let { Image(it, null, Modifier.size((if (round) 40f else 46f).times(GridSize.scale).u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(40.u))
                                             Spacer(Modifier.height(if (round) 3.u else 6.u))
-                                            Tx(app.label.uppercase(), (if (round) 8f else 9f) * GridSize.scale.coerceAtLeast(0.85f), pal.on(if (sel) pal.acc else pal.surf), maxLines = 1, align = TextAlign.Center)
+                                            Tx(app.displayName.uppercase(), (if (round) 8f else 9f) * GridSize.scale.coerceAtLeast(0.85f), pal.on(if (sel) pal.acc else pal.surf), maxLines = 1, align = TextAlign.Center)
                                         }
                                     }
                                 }
@@ -117,7 +117,7 @@ object AppsPage {
                 Column(Modifier.weight(1f)) {
                     Chip("ANDROID APP", pal.acc, 12f)
                     Spacer(Modifier.height(14.u))
-                    Tx(app.label.uppercase(), 46f, head = true, maxLines = 2)
+                    Tx(app.displayName.uppercase(), 46f, head = true, maxLines = 2)
                     Spacer(Modifier.height(8.u))
                     Tx(app.pkg, 12f, pal.ink2, spacing = 0.5f)
                     Spacer(Modifier.height(28.u))
@@ -136,7 +136,7 @@ object AppsPage {
 // SEARCH (on-screen keyboard)
 // ======================================================================
 data class Hit(val game: Game?, val app: AppEntry?) {
-    val label: String get() = game?.title ?: app?.label ?: ""
+    val label: String get() = game?.title ?: app?.displayName ?: ""
 }
 
 object SearchPage {
@@ -146,7 +146,7 @@ object SearchPage {
         val q = AppState.query.trim().lowercase()
         if (q.isEmpty()) return emptyList()
         val g = Library.index.games.filter { it.title.lowercase().contains(q) }.take(60).map { Hit(it, null) }
-        val a = AppsRepo.apps.filter { it.label.lowercase().contains(q) }.take(20).map { Hit(null, it) }
+        val a = AppsRepo.apps.filter { it.displayName.lowercase().contains(q) }.take(20).map { Hit(null, it) }
         return g + a
     }
 

@@ -127,6 +127,19 @@ object Store {
         private set
     const val DOCK_SIZE = 5
 
+    /** Your own names for games ("game:<id>") and apps ("app:<pkg/activity>"). */
+    var names by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
+    fun setName(key: String, name: String?) {
+        val n = name?.trim()
+        names = if (n.isNullOrEmpty()) names - key else names + (key to n)
+        val o = JSONObject()
+        names.forEach { (k, v) -> o.put(k, v) }
+        prefs.edit().putString("names", o.toString()).apply()
+        if (key.startsWith("game:")) Library.renamed()
+    }
+
     /** Hidden apps ("app:pkg/activity") and games (game id). */
     var hidden by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -171,6 +184,10 @@ object Store {
         dock = runCatching { JSONArray(prefs.getString("dock", "[]")).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
         hidden = prefs.getStringSet("hidden", emptySet())?.toSet() ?: emptySet()
         Folders.load(prefs)
+        names = runCatching {
+            val o = JSONObject(prefs.getString("names", "{}")!!)
+            buildMap { o.keys().forEach { put(it, o.getString(it)) } }
+        }.getOrDefault(emptyMap())
         if (iidbKey.isEmpty()) {
             runCatching { File(Environment.getExternalStorageDirectory(), "Kokoro/iidb_key.txt").readText().trim() }
                 .getOrNull()?.takeIf { it.isNotEmpty() }?.let { setIidbKey(it) }

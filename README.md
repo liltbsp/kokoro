@@ -94,6 +94,10 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
 
 ---
 
+## What's new in 0.7.2
+- **Rename anything**: games (X → RENAME), apps (X → RENAME, also changes them on Home and the dock), and every home tile, folder and system folder (X on the tile → RENAME). Leave the name empty to go back to the original. Renamed games still scrape art under their real name.
+- **WITCHING HOUR**: a black and orange Halloween theme. It's dark mode, with pumpkin-orange accents and bone-white text.
+
 ## What's new in 0.7.1
 - **Trackpad cursors** (Settings → CURSOR): ARROW, HEART, KUNAI, KATANA, SPADE, SHURIKEN, all in your theme colors. CURSOR FROM FILE lets you use your own image. Each cursor clicks at its tip.
 - **Art roles**: box art is the big cover, the **icon** is what grid tiles show, the **hero** is the full-screen background, plus logos, screenshots, videos, GIFs and jingles. Auto-scrape now fetches icons and heroes too, and an icon is never used as the cover.

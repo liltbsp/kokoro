@@ -218,9 +218,12 @@ object Scraper {
 
     private val parentCache = HashMap<String, Int>()
 
+    /** The game's name from its file, so renaming a game never breaks scraping. */
+    private fun realTitle(g: Game) = Library.cleanTitle(g.base)
+
     /** Search names to try: the clean title, then without its subtitle, then with roman numerals/"and" normalised. */
     private fun queries(g: Game): List<String> {
-        val t = g.title.replace(Regex("\\s+"), " ").trim()
+        val t = realTitle(g).replace(Regex("\\s+"), " ").trim()
         val out = LinkedHashSet<String>()
         out += t
         if (t.endsWith(", The")) out += "The " + t.removeSuffix(", The")
@@ -252,7 +255,7 @@ object Scraper {
     internal fun iidbParent(g: Game): Int? {
         parentCache[g.id]?.let { return it }
         val words = platformWords(g)
-        val want = norm(g.title)
+        val want = norm(realTitle(g))
         for (q in queries(g)) {
             val enc = URLEncoder.encode(q, "UTF-8")
             val res = iidbCall("/search/parents?q=$enc&limit=15&assets_only=true", null)?.takeIf { (it.optJSONArray("results")?.length() ?: 0) > 0 }
@@ -275,7 +278,7 @@ object Scraper {
             if (best != null) { parentCache[g.id] = best; return best }
         }
         // fallback: the resolver
-        val body = JSONObject().put("title", g.title).put("title_match", "fuzzy").put("artwork", "none")
+        val body = JSONObject().put("title", realTitle(g)).put("title_match", "fuzzy").put("artwork", "none")
             .put("preferred_region", regionOf(g.base) ?: "USA").put("max_candidates", 5)
         val res = iidbCall("/resolve", body) ?: return null
         val m = res.optJSONObject("match")
@@ -424,7 +427,7 @@ object Scraper {
         if (key.isEmpty()) return out.append("Paste your key in Settings → IIDB API KEY first.").toString()
         val me = iidbCall("/me/access", null)
         out.append("ACCESS: ").append(if (me == null) "FAILED (see log below)" else "OK").append('\n')
-        val title = g?.title ?: "Mario Kart Wii"
+        val title = g?.let { realTitle(it) } ?: "Mario Kart Wii"
         val sr = iidbCall("/search/parents?q=" + URLEncoder.encode(title, "UTF-8") + "&limit=5", null)
         val arr = sr?.optJSONArray("results")
         out.append("SEARCH '").append(title).append("': ").append(arr?.length() ?: "FAILED").append(" results").append('\n')
