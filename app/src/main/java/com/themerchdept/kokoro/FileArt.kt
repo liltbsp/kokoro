@@ -71,6 +71,7 @@ object FileArt {
             out += FRow("FULL IMAGE", { if (st.art.isNotEmpty()) "SET" else "—" }, { AppState.pickTileArt(key, hideIcon = true) }) {
                 Folders.setStyle(key) { it.copy(art = "", showIcon = true) }; AppState.toast("FULL IMAGE REMOVED")
             }
+            out += FRow("APP ICON AS FULL IMAGE", { "A: USE" }, { AppState.iconAsFullImage(a) })
             out += FRow("SHOW FULL IMAGE", { if (st.artOn) "ON" else "OFF" }, {
                 if (st.art.isEmpty()) AppState.error("PICK A FULL IMAGE FIRST") else { Folders.setStyle(key) { it.copy(artOn = !it.artOn) }; Sfx.play(Sfx.S.TOGGLE) }
             })
