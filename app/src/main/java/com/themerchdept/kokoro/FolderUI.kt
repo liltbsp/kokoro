@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -170,7 +171,7 @@ object FolderPage {
                 when (item) {
                     is FItem.GameItem -> {
                         val cover = rememberArt(item.game, Art.Kind.COVER)
-                        if (cover != null) Image(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                        if (cover != null) Image(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().padding(4.u).clip(innerTileShape(item.key, 12f)))
                         else Column(Modifier.align(Alignment.Center).padding(8.u), horizontalAlignment = Alignment.CenterHorizontally) {
                             Tx(Systems.byId(item.game.system)?.code ?: "", 14f, pal.on(fill), head = true)
                             Tx(item.game.title.uppercase(), 8f, pal.on(fill), maxLines = 2, align = TextAlign.Center)
