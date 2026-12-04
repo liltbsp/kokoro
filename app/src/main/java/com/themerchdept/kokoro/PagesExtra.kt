@@ -512,7 +512,7 @@ object ConfigPage {
                 { if (AppState.activityRef?.get()?.isDefaultHome() == true) "DONE" else "NOT YET" },
                 press = { AppState.activityRef?.get()?.openHomeSettings() }),
             Opt("ABOUT", "Kokoro · a Flat Y2K launcher built for the AYN Thor and other dual-screen handhelds.",
-                { "V0.7 · ${Library.index.games.size} GAMES" }),
+                { "${AppState.version} · ${Library.index.games.size} GAMES" }),
         )
     }
 
