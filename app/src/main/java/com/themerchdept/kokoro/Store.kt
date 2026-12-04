@@ -193,6 +193,16 @@ object Store {
         if (key.startsWith("game:")) Scraper.forgetMiss(key.removePrefix("game:"))
     }
 
+    /** Apps whose own icon (in its ICON LOOK) fills the whole tile. */
+    var iconFull by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    fun toggleIconFull(id: String): Boolean {
+        iconFull = if (id in iconFull) iconFull - id else iconFull + id
+        prefs.edit().putStringSet("iconFull", iconFull).apply()
+        return id in iconFull
+    }
+
     /** Per-app ICON LOOK: 0 auto, 1 normal, 2 stamp, 3 stamp inverted. */
     var iconFx by mutableStateOf<Map<String, Int>>(emptyMap())
         private set
@@ -245,6 +255,7 @@ object Store {
         iidbKey = prefs.getString("iidbKey", "") ?: ""
         dock = runCatching { JSONArray(prefs.getString("dock", "[]")).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
         hidden = prefs.getStringSet("hidden", emptySet())?.toSet() ?: emptySet()
+        iconFull = prefs.getStringSet("iconFull", emptySet())?.toSet() ?: emptySet()
         iconFx = runCatching {
             val o = JSONObject(prefs.getString("iconFx", "{}")!!)
             buildMap { o.keys().forEach { put(it, o.getInt(it)) } }
