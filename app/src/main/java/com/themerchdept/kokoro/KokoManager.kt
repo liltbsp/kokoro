@@ -83,12 +83,12 @@ object KokoManager {
 
     private fun items(t: Int): List<Item> = when (t) {
         0 -> buildList {
-            add(Item("PERFORMANCE", { Thor.perfNames[Thor.perf] }, change = { d -> Thor.setPerf((Thor.perf + d).mod(3)) }, press = { Thor.setPerf((Thor.perf + 1) % 3) }))
+            add(Item("PERFORMANCE", { Thor.perfNames[Thor.perf] }, change = { d -> Thor.changePerf((Thor.perf + d).mod(3)) }, press = { Thor.changePerf((Thor.perf + 1) % 3) }))
             add(Item("FAN", { Thor.fanNames.getOrElse(Thor.fanModes.indexOf(Thor.fan)) { "SMART" } },
-                change = { d -> Thor.setFan(cycle(Thor.fanModes, Thor.fan, d)) }, press = { Thor.setFan(cycle(Thor.fanModes, Thor.fan, 1)) }))
+                change = { d -> Thor.changeFan(cycle(Thor.fanModes, Thor.fan, d)) }, press = { Thor.changeFan(cycle(Thor.fanModes, Thor.fan, 1)) }))
             add(Item("FAN SPEED", { if (Thor.fan == 6) "${Thor.fanPct}%" else "${Thor.fanPct}% · SETS CUSTOM" },
-                change = { d -> Thor.setFanPct(Thor.fanPct + d * 5) }, level = { (Thor.fanPct - 35) / 65f }))
-            add(Item("DIRECT POWER", { if (Thor.direct) "ON" else "OFF" }, change = { Thor.setDirect(!Thor.direct) }, press = { Thor.setDirect(!Thor.direct) }, on = { Thor.direct }))
+                change = { d -> Thor.changeFanPct(Thor.fanPct + d * 5) }, level = { (Thor.fanPct - 35) / 65f }))
+            add(Item("DIRECT POWER", { if (Thor.direct) "ON" else "OFF" }, change = { Thor.changeDirect(!Thor.direct) }, press = { Thor.changeDirect(!Thor.direct) }, on = { Thor.direct }))
             add(Item("CLEAN MEMORY", { "%.1f / %.0f GB".format(Thor.ramUsed, Thor.ramTotal) }, press = { Thor.cleanMemory() }, needsHelper = false))
             val g = AppState.nowPlaying ?: Library.recent().maxByOrNull { Store.stat(it.id).last }
             if (g != null) {
@@ -103,15 +103,15 @@ object KokoManager {
                 needsHelper = false, on = { Store.settings.gameProfiles }))
         }
         1 -> listOf(
-            Item("SCREENS", { if (Thor.bottomOff) "TOP ONLY" else "DUAL" }, press = { Thor.setBottomOff(true) }, change = { Thor.setBottomOff(true) }),
-            Item("BRIGHTNESS", { "${Thor.brightness * 100 / 255}%" }, change = { d -> Thor.setBrightness(Thor.brightness + d * 13) }, level = { Thor.brightness / 255f }),
-            Item("VOLUME", { "${Thor.volume} / ${Thor.volumeMax}" }, change = { d -> Thor.setVolume(Thor.volume + d) }, level = { Thor.volume / Thor.volumeMax.coerceAtLeast(1).toFloat() }, needsHelper = false),
+            Item("SCREENS", { if (Thor.bottomOff) "TOP ONLY" else "DUAL" }, press = { Thor.changeBottomOff(true) }, change = { Thor.changeBottomOff(true) }),
+            Item("BRIGHTNESS", { "${Thor.brightness * 100 / 255}%" }, change = { d -> Thor.changeBrightness(Thor.brightness + d * 13) }, level = { Thor.brightness / 255f }),
+            Item("VOLUME", { "${Thor.volume} / ${Thor.volumeMax}" }, change = { d -> Thor.changeVolume(Thor.volume + d) }, level = { Thor.volume / Thor.volumeMax.coerceAtLeast(1).toFloat() }, needsHelper = false),
             if (Bifrost.installed) Item("STICK LIGHTS", {
                 Bifrost.status.takeIf { it.isNotEmpty() && Bifrost.presets.isEmpty() } ?: Bifrost.active.ifEmpty { "BIFROST DECIDES" }.uppercase()
             }, change = { d -> Bifrost.step(d) }, press = { Bifrost.step(1) }, needsHelper = false, on = { Bifrost.active.isNotEmpty() })
-            else Item("STICK LIGHTS", { if (Thor.led == 0) "OFF" else "${Thor.led}%" }, change = { d -> Thor.setLed(Thor.led + d * 10) }, press = { Thor.setLed(if (Thor.led > 0) 0 else 60) }, level = { Thor.led / 100f }),
+            else Item("STICK LIGHTS", { if (Thor.led == 0) "OFF" else "${Thor.led}%" }, change = { d -> Thor.changeLed(Thor.led + d * 10) }, press = { Thor.changeLed(if (Thor.led > 0) 0 else 60) }, level = { Thor.led / 100f }),
             Item("CONTROLLER", { Thor.padNames.getOrElse(Thor.padModes.indexOf(Thor.pad)) { "XBOX" } },
-                change = { d -> Thor.setPad(cycle(Thor.padModes, Thor.pad, d)) }, press = { Thor.setPad(cycle(Thor.padModes, Thor.pad, 1)) }),
+                change = { d -> Thor.changePad(cycle(Thor.padModes, Thor.pad, d)) }, press = { Thor.changePad(cycle(Thor.padModes, Thor.pad, 1)) }),
         )
         2 -> listOf(
             Item("WI-FI", { if (Thor.wifi) "ON" else "OFF" }, press = { Thor.toggleWifi() }, change = { Thor.toggleWifi() }, on = { Thor.wifi }),
