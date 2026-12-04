@@ -43,7 +43,7 @@ object AppState {
             if (!Store.settings.bootAnim) { booted = true; return@launch }
             delay(150)
             Sfx.play(Sfx.S.BOOT)
-            delay(1100)
+            delay(1725) // 1.5x the old boot, it looks nice
             booted = true
         }
     }
