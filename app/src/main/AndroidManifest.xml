@@ -29,6 +29,7 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="*/*" />
         </intent>
+        <package android:name="com.odin.dualscreen.assistant" />
         <package android:name="com.aure.clustertune" />
         <package android:name="com.moonbench.bifrost" />
         <package android:name="ch.protonvpn.android" />
