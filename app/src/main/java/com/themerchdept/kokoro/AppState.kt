@@ -293,6 +293,18 @@ object AppState {
     }
     var textPrompt by mutableStateOf<TextPrompt?>(null)
     private var lastStart = 0L
+    private var lastSelect = 0L
+    private var lastHome = 0L
+
+    /** Home button: once = KOKORO's first page, twice quickly = KOKOMANAGER. */
+    fun homePressed() {
+        val now = android.os.SystemClock.uptimeMillis()
+        val gap = now - lastHome
+        if (gap < 90) return // both screens heard the same press
+        if (gap < 450) { lastHome = 0; KokoManager.show(); return }
+        lastHome = now
+        goHome()
+    }
 
     fun prompt(title: String, initial: String = "", onDone: (String) -> Unit) {
         quick = false
@@ -423,6 +435,17 @@ object AppState {
                 return
             }
             lastStart = now
+        }
+        // double-tap SELECT: the Thor's Android settings
+        if (a == Act.SELECT) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastSelect < 380) {
+                lastSelect = 0
+                Sfx.play(Sfx.S.SELECT)
+                Shortcuts.systemSettings()
+                return
+            }
+            lastSelect = now
         }
         if (ArtBrowser.isOpen) { ArtBrowser.onAct(a); return }
         if (FileArt.isOpen) { FileArt.onAct(a); return }
