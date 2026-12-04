@@ -204,8 +204,10 @@ object AppState {
         else -> null
     }
 
-    fun launchGame(g: Game) {
+    fun launchGame(game: Game) {
         if (launching != null) return
+        // always use the library's current copy, so a rename shows in the loader and Now Playing
+        val g = Library.index.byId[game.id] ?: game
         Haptics.click()
         if (!Store.settings.lowRam) Jingle.onLaunch(g)
         val fixed = Store.settings.loader
@@ -220,7 +222,7 @@ object AppState {
         launchSerial++
         launching = g.title
         Sfx.play(Sfx.S.LAUNCH)
-        Music.pause()
+        if (!Store.settings.musicInGames) Music.pause()
         scope.launch {
             delay(Loaders.durationMs)
             val ctx = activityRef?.get() ?: App.instance
@@ -261,6 +263,11 @@ object AppState {
             toast(err ?: "FOUND ${Library.index.games.size} GAMES ON ${Library.index.systems.size} SYSTEMS")
             if (err == null) { delay(1800); Scraper.autoScrape() }
         }
+    }
+
+    /** Android's file manager, choosing a folder; hands back a normal path like /storage/emulated/0/Music. */
+    fun pickFolder(onPicked: (String) -> Unit) {
+        activityRef?.get()?.pickFolder(onPicked) ?: error("OPEN KOKORO FIRST")
     }
 
     fun pickFile(mimes: Array<String>, onPicked: (android.net.Uri) -> Unit) {

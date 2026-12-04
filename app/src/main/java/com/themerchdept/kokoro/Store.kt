@@ -57,13 +57,20 @@ data class Settings(
     val alwaysLite: Boolean = false,
     /** Bottom screen during play: 0 full Now Playing, 1 minimal, 2 off (black). */
     val npScreen: Int = 0,
+    /** Music source folder ("" = Kokoro/music + Music). */
+    val musicDir: String = "",
+    val musicShuffle: Boolean = true,
+    /** 0..10 */
+    val musicVolume: Int = 7,
+    /** Keep launcher music playing while a game runs. */
+    val musicInGames: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("palette", palette); put("swap", swap); put("gameDisplay", gameDisplay)
         put("nintendo", nintendo); put("sounds", sounds); put("bgm", bgm); put("romsRoot", romsRoot)
         put("loader", loader); put("ambient", ambient)
         put("shape", shape); put("launchSpeed", launchSpeed); put("bootAnim", bootAnim)
-        put("haptics", haptics); put("autoScrape", autoScrape); put("gridSize", gridSize); put("notifPopups", notifPopups); put("jingleMode", jingleMode); put("wallpaper", wallpaper); put("trackSpeed", trackSpeed); put("cursor", cursor); put("artGrid", artGrid); put("kbShortcut", kbShortcut); put("lowRam", lowRam); put("alwaysLite", alwaysLite); put("npScreen", npScreen)
+        put("haptics", haptics); put("autoScrape", autoScrape); put("gridSize", gridSize); put("notifPopups", notifPopups); put("jingleMode", jingleMode); put("wallpaper", wallpaper); put("trackSpeed", trackSpeed); put("cursor", cursor); put("artGrid", artGrid); put("kbShortcut", kbShortcut); put("lowRam", lowRam); put("alwaysLite", alwaysLite); put("npScreen", npScreen); put("musicDir", musicDir); put("musicShuffle", musicShuffle); put("musicVolume", musicVolume); put("musicInGames", musicInGames)
         put("emuFor", JSONObject().apply { emuFor.forEach { (k, v) -> put(k, v) } })
     }
 
@@ -98,6 +105,10 @@ data class Settings(
                 lowRam = o.optBoolean("lowRam", false),
                 alwaysLite = o.optBoolean("alwaysLite", false),
                 npScreen = o.optInt("npScreen", 0),
+                musicDir = o.optString("musicDir", ""),
+                musicShuffle = o.optBoolean("musicShuffle", true),
+                musicVolume = o.optInt("musicVolume", 7),
+                musicInGames = o.optBoolean("musicInGames", false),
             )
         }
     }
@@ -157,7 +168,7 @@ object Store {
         val o = JSONObject()
         names.forEach { (k, v) -> o.put(k, v) }
         prefs.edit().putString("names", o.toString()).apply()
-        if (key.startsWith("game:")) Library.renamed()
+        if (key.startsWith("game:") || (key.startsWith("app:") && key.removePrefix("app:") in gameApps)) Library.renamed()
     }
 
     /** Hidden apps ("app:pkg/activity") and games (game id). */

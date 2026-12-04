@@ -56,7 +56,7 @@ object AppsPage {
         val app = apps.getOrNull(AppState.cursor("apps")) ?: return false
         return when (a) {
             Act.A -> { AppState.launchApp(app); true }
-            Act.X -> { AppMenu.open(app); true }
+            Act.X -> { if (app.id in Store.gameApps) GameMenu.open(AppGames.gameFor(app)) else AppMenu.open(app); true }
             else -> false
         }
     }
@@ -80,6 +80,11 @@ object AppsPage {
                                 Box(Modifier.fillMaxSize().sortable(i, Sorter.isHeld("apps", i), start = { AppState.setCursor("apps", i); startSort() }) {
                                     if (AppState.cursor("apps") == i) AppState.launchApp(app) else { AppState.setCursor("apps", i); Sfx.play(Sfx.S.NAV) }
                                 }) {
+                                    if (app.id in Store.gameApps) {
+                                        val g = AppGames.gameFor(app)
+                                        ArtTile("app:" + app.id, sel, rememberArt(g, Art.Kind.ICON) ?: rememberArt(g, Art.Kind.COVER), g.title)
+                                        return@Box
+                                    }
                                     ShapedTile("app:" + app.id, sel, if (sel) pal.acc else pal.surf, cut = 12f, stroke = 1.8f, shadow = 3f) { round ->
                                         with(Notifs) { Dot(app.pkg) }
                                         val st = Folders.style("app:" + app.id)
@@ -114,6 +119,7 @@ object AppsPage {
     fun Show() {
         val pal = LocalPal.current
         val app = AppsRepo.ordered().getOrNull(AppState.cursor("apps")) ?: run { ShowcaseIdle(); return }
+        if (app.id in Store.gameApps) { GamesPage.GameShow(AppGames.gameFor(app)); return }
         Box(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 val st = Folders.style("app:" + app.id)
@@ -316,8 +322,9 @@ object ConfigPage {
         "LOOK" to listOf("THEME", "TILE SHAPE", "ICONS PER PAGE", "FOLDER VIEW", "GAME WALLPAPER", "AMBIENT MOTION", "LOADING SCREEN", "LAUNCH SPEED", "BOOT ANIMATION"),
         "GAMES" to listOf("GAMES OPEN ON", "EMULATORS", "ROM FOLDER", "RESCAN LIBRARY", "LOW RAM MODE", "NOW PLAYING SCREEN", "ALWAYS LITE", "GAME JINGLES", "HIDDEN ITEMS"),
         "ART" to listOf("IIDB API KEY", "IIDB CHECK", "AUTO ART FOR NEW GAMES", "SCRAPE MISSING ART", "REDO COVERS (NO BANNERS)"),
-        "CONTROLS" to listOf("BUTTON LAYOUT", "SWAP SCREENS", "HAPTICS", "UI SOUNDS", "LAUNCHER MUSIC"),
-        "KOKOBOARD" to listOf("KOKOBOARD", "KEYBOARD SHORTCUT", "TRACKPAD CLICKS", "TRACKPAD SPEED", "CURSOR", "CURSOR FROM FILE"),
+        "CONTROLS" to listOf("BUTTON LAYOUT", "SWAP SCREENS", "HAPTICS", "UI SOUNDS"),
+        "MUSIC" to listOf("LAUNCHER MUSIC", "MUSIC FOLDER", "SHUFFLE", "MUSIC VOLUME", "MUSIC DURING GAMES", "RESCAN MUSIC", "OPEN MUSIC PLAYER"),
+        "KEYBOARD" to listOf("KOKOBOARD", "KEYBOARD SHORTCUT", "TRACKPAD CLICKS", "TRACKPAD SPEED", "CURSOR", "CURSOR FROM FILE"),
         "SYSTEM" to listOf("SET AS HOME SCREEN", "NOTIFICATIONS", "NOTIFICATION POP-UPS", "FILE ACCESS", "SYSTEM SETTINGS", "BACKUP", "ABOUT"),
     )
     private var tab by androidx.compose.runtime.mutableIntStateOf(0)
@@ -424,15 +431,33 @@ object ConfigPage {
             Opt("LAUNCHER MUSIC", "Shuffle your music folder while you browse. Pauses when a game starts.",
                 { if (Store.settings.bgm) "ON" else "OFF" }, change = {
                     Store.update { it.copy(bgm = !it.bgm) }
-                    if (Store.settings.bgm) { Music.shuffle = true; if (!Music.playing) Music.next() } else Music.pause()
+                    if (Store.settings.bgm) { Music.shuffle = Store.settings.musicShuffle; if (!Music.playing) Music.next() } else Music.pause()
                 }),
-            Opt("ROM FOLDER", "Where your system folders live (snes/, gba/, psx/...). Left/right cycles folders found on internal storage and SD cards.",
+            Opt("MUSIC FOLDER", "Where launcher music comes from. Press A to pick a folder in the file manager; left/right goes back to the default (Kokoro/music + Music).",
+                { Store.settings.musicDir.removePrefix("/storage/emulated/0").ifEmpty { "DEFAULT" }.takeLast(22) },
+                change = { Store.update { it.copy(musicDir = "") }; AppState.scope.launch { Music.scan(); AppState.toast("${Music.tracks.size} TRACKS") } },
+                press = {
+                    AppState.pickFolder { path ->
+                        Store.update { it.copy(musicDir = path) }
+                        AppState.scope.launch { Music.scan(); AppState.toast("${Music.tracks.size} TRACKS FOUND") }
+                    }
+                }),
+            Opt("SHUFFLE", "Play tracks in a random order.",
+                { if (Store.settings.musicShuffle) "ON" else "OFF" }, change = { Store.update { it.copy(musicShuffle = !it.musicShuffle) }; Music.shuffle = Store.settings.musicShuffle }),
+            Opt("MUSIC VOLUME", "Launcher music loudness (game jingles still duck it).",
+                { "${Store.settings.musicVolume * 10}%" }, change = { d -> Store.update { it.copy(musicVolume = (it.musicVolume + d).coerceIn(0, 10)) }; Music.applyVolume() }),
+            Opt("MUSIC DURING GAMES", "Keep the launcher music going while you play, or pause it when a game starts.",
+                { if (Store.settings.musicInGames) "KEEP PLAYING" else "PAUSE" }, change = { Store.update { it.copy(musicInGames = !it.musicInGames) } }),
+            Opt("RESCAN MUSIC", "Look for new tracks in the music folder.", { "${Music.tracks.size} TRACKS" },
+                press = { AppState.toast("SCANNING MUSIC..."); AppState.scope.launch { Music.scan(); AppState.toast("${Music.tracks.size} TRACKS") } }),
+            Opt("OPEN MUSIC PLAYER", "The jukebox: pick tracks, skip, shuffle.", { "" }, press = { AppState.push(Page.Tunes) }),
+            Opt("ROM FOLDER", "Where your system folders live (snes/, gba/, psx/...). Press A to pick it in the file manager; left/right cycles folders found on internal storage and SD cards.",
                 { Store.settings.romsRoot.removePrefix("/storage/emulated/0").ifEmpty { "/" } },
                 change = { d ->
                     val list = (Store.romCandidates() + Store.settings.romsRoot).distinct()
                     val next = list[(list.indexOf(Store.settings.romsRoot) + d).mod(list.size)]
                     Store.update { it.copy(romsRoot = next) }
-                }, press = { AppState.rescan() }),
+                }, press = { AppState.pickFolder { path -> Store.update { it.copy(romsRoot = path) }; AppState.rescan() } }),
             Opt("EMULATORS", "Pick the emulator for each system.", { "" }, press = { AppState.push(Page.Emus) }),
             Opt("RESCAN LIBRARY", "Look for new games and art.", { "" }, press = { AppState.rescan() }),
             Opt("FILE ACCESS", "Needed to read ROMs and music anywhere on the device.",

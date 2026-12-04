@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -110,6 +111,14 @@ object Dock {
             if (app != null) {
                 val fill = if (sel) pal.acc else pal.field
                 ShapedTile("dock:" + app.id, sel, fill, cut = 10f, stroke = 2f, shadow = 3f) { _ ->
+                    if (app.id in Store.gameApps) {
+                        val g = AppGames.gameFor(app)
+                        (rememberArt(g, Art.Kind.ICON) ?: rememberArt(g, Art.Kind.COVER))?.let { img ->
+                            androidx.compose.foundation.Image(img, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.matchParentSize().padding(3.u).clip(innerTileShape("dock:" + app.id, 10f, 3f)))
+                            return@ShapedTile
+                        }
+                    }
                     val st = Folders.style("app:" + app.id)
                     if (TileArtInset("dock:" + app.id, st, 10f, 3f)) { with(Notifs) { Dot(app.pkg, 15f) }; return@ShapedTile }
                     AppsRepo.icon(app)?.let { Image(it, null, Modifier.align(Alignment.Center).size(38.u)) }

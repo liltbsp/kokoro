@@ -152,7 +152,7 @@ object Folders {
             val list = f.items.mapNotNull { k ->
                 when {
                     k.startsWith("game:") -> lib.byId[k.removePrefix("game:")]?.takeIf { !Store.isHidden(it.id) }?.let { FItem.GameItem(it) }
-                    k.startsWith("app:") -> AppsRepo.byId(k.removePrefix("app:"))?.let { FItem.AppItem(it) }
+                    k.startsWith("app:") -> AppsRepo.byId(k.removePrefix("app:"))?.let { if (it.id in Store.gameApps) FItem.GameItem(AppGames.gameFor(it)) else FItem.AppItem(it) }
                     else -> null
                 }
             }

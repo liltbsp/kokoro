@@ -28,7 +28,7 @@ data class AppEntry(val label: String, val pkg: String, val activity: String, va
 }
 
 /** The name KOKORO shows for an app: yours if you renamed it, otherwise Android's. */
-val AppEntry.displayName: String get() = Store.names["app:$id"] ?: label
+val AppEntry.displayName: String get() = Store.names["app:$id"] ?: Store.names["game:${AppGames.SYSTEM}/$id"] ?: label
 
 object AppsRepo {
     var apps by mutableStateOf<List<AppEntry>>(emptyList())
@@ -163,7 +163,7 @@ object Music {
 
     val currentTrack: File? get() = tracks.getOrNull(current)
 
-    fun folders(): List<File> = listOf(
+    fun folders(): List<File> = Store.settings.musicDir.takeIf { it.isNotEmpty() }?.let { listOf(File(it)) } ?: listOf(
         File(Environment.getExternalStorageDirectory(), "Kokoro/music"),
         File(Environment.getExternalStorageDirectory(), "Music"),
         File(File(Store.settings.romsRoot).parentFile ?: Environment.getExternalStorageDirectory(), "Music"),
@@ -189,6 +189,8 @@ object Music {
                 setDataSource(f.absolutePath)
                 setOnCompletionListener { next() }
                 prepare()
+                val v = Store.settings.musicVolume / 10f
+                setVolume(v, v)
                 start()
             }
             current = i
@@ -237,8 +239,11 @@ object Music {
 
     /** Lowers the launcher music while a game jingle plays. */
     fun duck(on: Boolean) {
-        runCatching { mp?.setVolume(if (on) 0.15f else 1f, if (on) 0.15f else 1f) }
+        val v = Store.settings.musicVolume / 10f
+        runCatching { mp?.setVolume(if (on) v * 0.15f else v, if (on) v * 0.15f else v) }
     }
+
+    fun applyVolume() = duck(false)
 
     private fun release() {
         runCatching { mp?.release() }

@@ -102,6 +102,23 @@ class MainActivity : ComponentActivity() {
         if (uri != null && cb != null) cb(uri)
     }
 
+    private var pendingFolder: ((String) -> Unit)? = null
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val cb = pendingFolder
+        pendingFolder = null
+        if (uri == null || cb == null) return@registerForActivityResult
+        val id = runCatching { android.provider.DocumentsContract.getTreeDocumentId(uri) }.getOrNull() ?: return@registerForActivityResult
+        val vol = id.substringBefore(':')
+        val rel = id.substringAfter(':', "")
+        val root = if (vol.equals("primary", true)) "/storage/emulated/0" else "/storage/$vol"
+        cb(if (rel.isEmpty()) root else "$root/$rel")
+    }
+
+    fun pickFolder(onPicked: (String) -> Unit) {
+        pendingFolder = onPicked
+        try { folderPicker.launch(null) } catch (e: Exception) { pendingFolder = null; AppState.error("NO FILE MANAGER AVAILABLE") }
+    }
+
     /** Generic file picker: [mimes] are MIME types (images, GIFs...), result handed to [onPicked]. */
     fun pickFile(mimes: Array<String>, onPicked: (android.net.Uri) -> Unit) {
         pendingAny = onPicked
@@ -245,7 +262,7 @@ class MainActivity : ComponentActivity() {
                 Scraper.autoScrape()
                 Music.scan()
                 if (Store.settings.bgm && !Music.playing && Music.tracks.isNotEmpty()) {
-                    Music.shuffle = true
+                    Music.shuffle = Store.settings.musicShuffle
                     Music.next()
                 }
             }
@@ -255,7 +272,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        if (Store.settings.bgm) Music.pause()
+        if (Store.settings.bgm && !(Store.settings.musicInGames && AppState.nowPlaying != null)) Music.pause()
     }
 
     fun requestStorage() {

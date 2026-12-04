@@ -145,6 +145,11 @@ object HomePage {
                 return@forEach
             }
             AppsRepo.byId(id)?.let { app ->
+                if (app.id in Store.gameApps) {
+                    val g = AppGames.gameFor(app)
+                    out += Tile("app:$id", g.title.uppercase().take(10), g.title.uppercase(), null, null, null, "ANDROID GAME", game = g) { AppState.launchGame(g) }
+                    return@forEach
+                }
                 out += Tile("app:$id", app.displayName.uppercase().take(8), app.displayName.uppercase(), null, null, null, "ANDROID APP", app) { AppState.launchApp(app) }
             }
         }
@@ -192,7 +197,7 @@ object HomePage {
             Notice(G.CART, "FILE ACCESS NEEDED", "Kokoro needs 'All files access' to find your ROM folders and music.", "A" to "GRANT ACCESS")
             return
         }
-        val tiles = remember(Library.index, Store.favorites, Store.stats.size, Store.pinned, Store.orders, AppsRepo.apps.size, Music.tracks.size, Store.unlocked.size, Store.hidden, Folders.all) { tiles() }
+        val tiles = remember(Library.index, Store.favorites, Store.stats.size, Store.pinned, Store.orders, AppsRepo.apps.size, Music.tracks.size, Store.unlocked.size, Store.hidden, Folders.all, Store.gameApps) { tiles() }
         val idx = AppState.cursor("home").coerceIn(0, (tiles.size - 1).coerceAtLeast(0))
         val page = idx / PER
         val pages = (tiles.size + PER - 1) / PER

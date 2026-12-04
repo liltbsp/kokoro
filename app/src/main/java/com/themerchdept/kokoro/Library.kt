@@ -47,12 +47,12 @@ object AppGames {
 
     fun games(): List<Game> = Store.gameApps.mapNotNull { id ->
         val app = AppsRepo.byId(id) ?: return@mapNotNull null
-        Game("$SYSTEM/$id", SYSTEM, dir().absolutePath, "app:$id", app.pkg, app.label)
+        Game("$SYSTEM/$id", SYSTEM, dir().absolutePath, "app:$id", app.pkg, app.displayName)
     }
 
     /** The library's Game for [app] (built on the spot if the index hasn't caught up yet). */
     fun gameFor(app: AppEntry): Game = Library.index.byId["$SYSTEM/${app.id}"]
-        ?: Game("$SYSTEM/${app.id}", SYSTEM, dir().absolutePath, "app:${app.id}", app.pkg, app.label)
+        ?: Game("$SYSTEM/${app.id}", SYSTEM, dir().absolutePath, "app:${app.id}", app.pkg, app.displayName)
 
     fun appOf(g: Game): AppEntry? = if (g.system == SYSTEM) AppsRepo.byId(g.path.removePrefix("app:")) else null
 

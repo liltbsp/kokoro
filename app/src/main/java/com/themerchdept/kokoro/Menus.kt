@@ -103,12 +103,12 @@ object GameMenu {
         when (a) {
             Act.UP -> if (AppState.menuIdx > 0) { AppState.menuIdx--; Sfx.play(Sfx.S.NAV) }
             Act.DOWN -> if (AppState.menuIdx < ROWS - 1) { AppState.menuIdx++; Sfx.play(Sfx.S.NAV) }
-            Act.LEFT -> if (AppState.menuIdx == 2) cycleEmu(g, -1)
-            Act.RIGHT -> if (AppState.menuIdx == 2) cycleEmu(g, 1)
+            Act.LEFT -> if (AppState.menuIdx == 2 && g.system != AppGames.SYSTEM) cycleEmu(g, -1)
+            Act.RIGHT -> if (AppState.menuIdx == 2 && g.system != AppGames.SYSTEM) cycleEmu(g, 1)
             Act.A -> when (AppState.menuIdx) {
                 0 -> { AppState.menuGame = null; AppState.launchGame(g) }
                 1 -> { Store.toggleFav(g.id); Sfx.play(Sfx.S.FAVE) }
-                2 -> cycleEmu(g, 1)
+                2 -> AppGames.appOf(g)?.let { AppState.menuGame = null; AppMenu.open(it) } ?: cycleEmu(g, 1)
                 3 -> { AppState.menuGame = null; if (g.system == AppGames.SYSTEM && Store.iidbKey.isEmpty()) FileArt.open(g) else ArtBrowser.open(g) }
                 4 -> { AppState.menuGame = null; FileArt.open(g) }
                 5 -> { AppState.menuGame = null; FolderPicker.open("game:" + g.id) }
@@ -147,7 +147,8 @@ object GameMenu {
                     val rows = listOf(
                         Triple(G.PAD, "PLAY", ""),
                         Triple(G.STAR, if (fav) "REMOVE FAVORITE" else "ADD TO FAVORITES", ""),
-                        Triple(G.CART, "EMULATOR", (emu?.name ?: "NONE") + if (installed) "" else " · MISSING"),
+                        if (g.system == AppGames.SYSTEM) Triple(G.GEAR, "APP OPTIONS…", "")
+                        else Triple(G.CART, "EMULATOR", (emu?.name ?: "NONE") + if (installed) "" else " · MISSING"),
                         Triple(G.STAR, "CHOOSE ART, VIDEO & JINGLE (IIDB)", ""),
                         Triple(G.FOLDER, if (g.system == AppGames.SYSTEM) "ART & IMAGES…" else "ART FROM FILES…", ""),
                         Triple(G.FOLDER, "FOLDERS…", ""),

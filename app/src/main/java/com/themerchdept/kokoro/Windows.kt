@@ -462,6 +462,7 @@ private fun BoxScope.NowPlayingMinimal(g: Game) {
 @Composable
 private fun currentGame(): Game? = when (val p = AppState.page) {
     Page.Home -> HomePage.tiles().getOrNull(AppState.cursor("home"))?.game
+    Page.Apps -> AppsRepo.ordered().getOrNull(AppState.cursor("apps"))?.takeIf { it.id in Store.gameApps }?.let { AppGames.gameFor(it) }
     is Page.Games -> GamesPage.selected(p)
     is Page.Folder -> FolderPage.selectedGame(p)
     else -> null

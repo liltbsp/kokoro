@@ -100,6 +100,13 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
   - X on an app → ICON & FULL IMAGE… (or ART & IMAGES… for apps treated as games).
   - It holds the app icon, full image, a SHOW FULL IMAGE on/off switch, and whether the icon sits on top of the image.
   - For game-apps it also has every game slot: box art, grid icon, hero, logo, screenshot, GIF, video and jingle.
+- **Game-apps look like games everywhere**: the top screen shows the full game showcase (box art, GIF corner, stats, video panel, hero wallpaper, jingle), and Apps, Home, the dock and folders use their game art. X opens the game menu, and APP OPTIONS… there leads to the app menu.
+- **MUSIC settings tab**:
+  - LAUNCHER MUSIC on/off.
+  - MUSIC FOLDER: pick any folder in the file manager, or go back to the default.
+  - SHUFFLE, MUSIC VOLUME, MUSIC DURING GAMES (pause or keep playing), RESCAN MUSIC, and OPEN MUSIC PLAYER.
+- **ROM FOLDER opens the file manager** too (press A); left/right still cycles through the folders KOKORO found.
+- **Renamed games keep their name everywhere**: the loading screen, Now Playing, LAST SESSION / CONTINUE and the welcome-back message all use your name. Renaming an app you treat as a game renames the game too.
 - **Pin games to Home**: X on any game (in a folder, system list or collection) → ADD TO HOME. The game's icon art fills the tile, and the top screen shows its full showcase.
 
 ## What's new in 0.7.5
