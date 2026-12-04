@@ -363,33 +363,6 @@ object AppState {
         }
     }
 
-    /** Uses the app's own icon (or your custom one), at full size, as its full tile image. */
-    fun iconAsFullImage(app: AppEntry) {
-        val key = "app:" + app.id
-        scope.launch {
-            val dest = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    val ctx = App.instance
-                    val custom = Store.appIcons[app.id]?.let { android.graphics.BitmapFactory.decodeFile(it) }
-                    val bmp = custom ?: run {
-                        val d = ctx.packageManager.getActivityIcon(android.content.ComponentName(app.pkg, app.activity))
-                        val out = android.graphics.Bitmap.createBitmap(512, 512, android.graphics.Bitmap.Config.ARGB_8888)
-                        d.setBounds(0, 0, 512, 512); d.draw(android.graphics.Canvas(out)); out
-                    }
-                    val safe = key.replace(Regex("[^A-Za-z0-9_-]"), "_")
-                    val f = java.io.File(java.io.File(Backup.dir(), "tiles"), "${safe}_icon.png")
-                    f.parentFile?.mkdirs()
-                    f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                    f
-                }.getOrNull()
-            }
-            if (dest == null) { error("COULDN'T GET THAT ICON"); return@launch }
-            Art.clear()
-            Folders.setStyle(key) { it.copy(art = dest.absolutePath, artOn = true, showIcon = false) }
-            Sfx.play(Sfx.S.FAVE); toast("ICON SET AS FULL IMAGE")
-        }
-    }
-
     fun pickIcon(app: AppEntry) {
         activityRef?.get()?.pickIcon(app) ?: error("OPEN KOKORO FIRST")
     }
