@@ -181,36 +181,36 @@ object Thor {
         }
     }
 
-    fun setPerf(v: Int) {
+    fun changePerf(v: Int) {
         perf = v.coerceIn(0, 2)
         write(K_PERF, perf)
         // the stock menu never lets HIGH run with the fan off
-        if (perf == 2 && fan == 0) setFan(4)
+        if (perf == 2 && fan == 0) changeFan(4)
     }
 
-    fun setFan(mode: Int) {
+    fun changeFan(mode: Int) {
         if (perf == 2 && mode == 0) { AppState.error("HIGH NEEDS THE FAN ON"); return }
         fan = mode
         write(K_FAN, mode)
     }
 
-    fun setFanPct(p: Int) {
+    fun changeFanPct(p: Int) {
         fanPct = p.coerceIn(35, 100)
         write(K_FAN_PCT, fanPct)
-        if (fan != 6) setFan(6)
+        if (fan != 6) changeFan(6)
     }
 
-    fun setLed(p: Int) {
+    fun changeLed(p: Int) {
         led = p.coerceIn(0, 100)
         write(K_LED, led) {
             PServer.runNow("am broadcast -a com.ro.external.request.light.adj.action --ei light_brightness ${led * 255 / 100} --ez isShow ${led > 0}")
         }
     }
 
-    fun setPad(mode: Int) { pad = mode; write(K_PAD, mode) }
-    fun setDirect(on: Boolean) { direct = on; write(K_DIRECT, if (on) 1 else 0) }
+    fun changePad(mode: Int) { pad = mode; write(K_PAD, mode) }
+    fun changeDirect(on: Boolean) { direct = on; write(K_DIRECT, if (on) 1 else 0) }
 
-    fun setBottomOff(off: Boolean) {
+    fun changeBottomOff(off: Boolean) {
         if (off) KokoManager.hide()
         bottomOff = off
         write(K_SCREENS, if (off) 1 else 0)
@@ -232,12 +232,12 @@ object Thor {
     }
 
     // ---- quick controls ----
-    fun setVolume(v: Int) {
+    fun changeVolume(v: Int) {
         volume = v.coerceIn(0, volumeMax)
         runCatching { ctx.getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0) }
     }
 
-    fun setBrightness(v: Int) {
+    fun changeBrightness(v: Int) {
         brightness = v.coerceIn(1, 255)
         AppState.scope.launch {
             PServer.run("settings put system screen_brightness_mode 0; settings put system screen_brightness $brightness")
@@ -330,14 +330,14 @@ object Thor {
             val down = flag(i, "key_action_down")
             val long = flag(i, "key_isLongPress") == true
             when {
-                long -> if (!longHandled) { longHandled = true; setBottomOff(!bottomOff) }
+                long -> if (!longHandled) { longHandled = true; changeBottomOff(!bottomOff) }
                 down == true -> longHandled = false
                 else -> {
                     if (longHandled) { longHandled = false; return }
                     val now = SystemClock.uptimeMillis()
                     if (now - lastPress < 200) return
                     lastPress = now
-                    if (bottomOff) setBottomOff(false) else KokoManager.toggle()
+                    if (bottomOff) changeBottomOff(false) else KokoManager.toggle()
                     takeOver(true) // keeps the stock menu asleep if it came back
                 }
             }
