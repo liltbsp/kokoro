@@ -403,6 +403,7 @@ private fun BoxScope.NowPlaying(g: Game) {
     }
     val gif = rememberGif(g)
     val art = rememberArt(g, Art.Kind.COVER)
+    val logo = rememberArt(g, Art.Kind.LOGO)
     var secs by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     androidx.compose.runtime.LaunchedEffect(g.id) {
         while (true) {
@@ -414,13 +415,16 @@ private fun BoxScope.NowPlaying(g: Game) {
     Column(Modifier.fillMaxSize().padding(horizontal = 20.u, vertical = 16.u), horizontalAlignment = Alignment.CenterHorizontally) {
         Chip("NOW PLAYING", pal.acc, 11f, head = true)
         Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.u), contentAlignment = Alignment.Center) {
+            // GIF or cover behind; with a logo it steps back so the logo leads
+            val back = Modifier.fillMaxSize().graphicsLayer { alpha = if (logo != null) 0.35f else 1f }
             when {
-                gif != null -> AnimatedArt(gif, Modifier.fillMaxSize())
-                art != null -> androidx.compose.foundation.Image(art, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxSize())
-                else -> Glyph(G.PAD, pal.soft, Modifier.size(120.u))
+                gif != null -> AnimatedArt(gif, back)
+                art != null -> androidx.compose.foundation.Image(art, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = back)
+                logo == null -> Glyph(G.PAD, pal.soft, Modifier.size(120.u))
             }
+            if (logo != null) FloatingLogo(logo, Modifier.fillMaxWidth(0.82f).fillMaxHeight(0.7f), lift = 8f)
         }
-        OutlinedTx(g.title.uppercase(), 20f, pal.surf, pal.ink, shadow = 0f, maxLines = 1, align = TextAlign.Center)
+        if (logo == null) OutlinedTx(g.title.uppercase(), 20f, pal.surf, pal.ink, shadow = 0f, maxLines = 1, align = TextAlign.Center)
         Spacer(Modifier.height(4.u))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Tx("%02d:%02d:%02d".format(secs / 3600, (secs / 60) % 60, secs % 60), 22f, head = true)
