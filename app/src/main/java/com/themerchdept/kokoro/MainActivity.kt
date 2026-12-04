@@ -219,7 +219,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // Home button while already home: jump back to the top level.
-        if (intent.hasCategory(Intent.CATEGORY_HOME)) AppState.goHome()
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) AppState.homePressed()
     }
 
     override fun onStart() {
@@ -399,7 +399,7 @@ class SecondaryActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // A real home-button press (not our own re-launch) sends you to the first home page.
-        if (intent.hasCategory(Intent.CATEGORY_SECONDARY_HOME) && !intent.getBooleanExtra("kokoro_sync", false)) AppState.goHome()
+        if (intent.hasCategory(Intent.CATEGORY_SECONDARY_HOME) && !intent.getBooleanExtra("kokoro_sync", false)) AppState.homePressed()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
