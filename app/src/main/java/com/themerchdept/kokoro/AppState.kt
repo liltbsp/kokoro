@@ -294,6 +294,12 @@ object AppState {
     var textPrompt by mutableStateOf<TextPrompt?>(null)
     private var lastStart = 0L
     private var lastSelect = 0L
+
+    /** "V0.9.1" from the installed build (the build number is left off). */
+    val version: String by lazy {
+        runCatching { App.instance.packageManager.getPackageInfo(App.instance.packageName, 0).versionName }.getOrNull()
+            ?.substringBefore("-b")?.let { "V$it" } ?: "V?"
+    }
     private var lastHome = 0L
 
     /** Home button: once = KOKORO's first page, twice quickly = KOKOMANAGER. */
