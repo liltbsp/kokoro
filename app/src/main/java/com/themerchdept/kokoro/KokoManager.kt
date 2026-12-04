@@ -12,6 +12,8 @@ import android.widget.FrameLayout
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -49,7 +51,7 @@ import kotlin.math.abs
 
 /**
  * KOKOMANAGER: KOKORO's take on the AYN menu. Opens over whatever is on the bottom screen when you
- * press the AYN button; d-pad/stick to move, left/right to change, A to press, L1/R1 for tabs, B to close.
+ * press the AYN button; d-pad/stick to move, left/right to change a row, A to press a button, L1/R1 for tabs, B to close.
  */
 object KokoManager {
     var open by mutableStateOf(false)
@@ -72,6 +74,8 @@ object KokoManager {
         val level: (() -> Float)? = null,
         val needsHelper: Boolean = true,
         val on: (() -> Boolean)? = null,
+        /** Shown as a tall quick button instead of a row. */
+        val button: Boolean = false,
     )
 
     private fun cycle(list: List<Int>, cur: Int, d: Int): Int {
@@ -81,6 +85,7 @@ object KokoManager {
 
     private val tabs = listOf("POWER", "SCREEN", "QUICK", "APPS")
 
+    /** Rows first (things you adjust), then the tall quick buttons (on/off and one-press actions). */
     private fun items(t: Int): List<Item> = when (t) {
         0 -> buildList {
             add(Item("PERFORMANCE", { Thor.perfNames[Thor.perf] }, change = { d -> Thor.changePerf((Thor.perf + d).mod(3)) }, press = { Thor.changePerf((Thor.perf + 1) % 3) }))
@@ -88,50 +93,50 @@ object KokoManager {
                 change = { d -> Thor.changeFan(cycle(Thor.fanModes, Thor.fan, d)) }, press = { Thor.changeFan(cycle(Thor.fanModes, Thor.fan, 1)) }))
             add(Item("FAN SPEED", { if (Thor.fan == 6) "${Thor.fanPct}%" else "${Thor.fanPct}% · SETS CUSTOM" },
                 change = { d -> Thor.changeFanPct(Thor.fanPct + d * 5) }, level = { (Thor.fanPct - 35) / 65f }))
-            add(Item("DIRECT POWER", { if (Thor.direct) "ON" else "OFF" }, change = { Thor.changeDirect(!Thor.direct) }, press = { Thor.changeDirect(!Thor.direct) }, on = { Thor.direct }))
-            add(Item("CLEAN MEMORY", { "%.1f / %.0f GB".format(Thor.ramUsed, Thor.ramTotal) }, press = { Thor.cleanMemory() }, needsHelper = false))
+            add(Item("DIRECT\nPOWER", { "" }, press = { Thor.changeDirect(!Thor.direct) }, on = { Thor.direct }, button = true))
+            add(Item("CLEAN\nMEMORY", { "" }, press = { Thor.cleanMemory() }, needsHelper = false, button = true))
             val g = AppState.nowPlaying ?: Library.recent().maxByOrNull { Store.stat(it.id).last }
             if (g != null) {
                 val saved = Thor.profiles[g.id]
-                add(Item("PROFILE · " + g.title.uppercase(), {
-                    saved?.let { "SAVED · ${Thor.perfNames[it.perf.coerceIn(0, 2)]} + ${Thor.fanNames.getOrElse(Thor.fanModes.indexOf(it.fan)) { "?" }}" + if (it.led.isNotEmpty()) " + LIGHTS" else "" } ?: "A: SAVE CURRENT"
-                }, press = { if (saved != null) { Thor.forgetProfile(g.id); AppState.toast("PROFILE FORGOTTEN") } else { Thor.saveProfile(g.id); AppState.toast("SAVED FOR ${g.title.uppercase()}") } },
-                    on = { saved != null }))
+                add(Item(if (saved != null) "FORGET\nPROFILE" else "SAVE\nPROFILE", { g.title.uppercase() },
+                    press = { if (saved != null) { Thor.forgetProfile(g.id); AppState.toast("PROFILE FORGOTTEN") } else { Thor.saveProfile(g.id); AppState.toast("SAVED FOR ${g.title.uppercase()}") } },
+                    on = { saved != null }, button = true))
             }
-            add(Item("AUTO GAME PROFILES", { if (Store.settings.gameProfiles) "ON" else "OFF" },
-                change = { Store.update { it.copy(gameProfiles = !it.gameProfiles) } }, press = { Store.update { it.copy(gameProfiles = !it.gameProfiles) } },
-                needsHelper = false, on = { Store.settings.gameProfiles }))
+            add(Item("AUTO\nPROFILES", { "" }, press = { Store.update { it.copy(gameProfiles = !it.gameProfiles) } },
+                needsHelper = false, on = { Store.settings.gameProfiles }, button = true))
         }
         1 -> listOf(
-            Item("SCREENS", { if (Thor.bottomOff) "TOP ONLY" else "DUAL" }, press = { Thor.changeBottomOff(true) }, change = { Thor.changeBottomOff(true) }),
             Item("BRIGHTNESS", { "${Thor.brightness * 100 / 255}%" }, change = { d -> Thor.changeBrightness(Thor.brightness + d * 13) }, level = { Thor.brightness / 255f }),
             Item("VOLUME", { "${Thor.volume} / ${Thor.volumeMax}" }, change = { d -> Thor.changeVolume(Thor.volume + d) }, level = { Thor.volume / Thor.volumeMax.coerceAtLeast(1).toFloat() }, needsHelper = false),
             if (Bifrost.installed) Item("STICK LIGHTS", {
                 Bifrost.status.takeIf { it.isNotEmpty() && Bifrost.presets.isEmpty() } ?: Bifrost.active.ifEmpty { "BIFROST DECIDES" }.uppercase()
-            }, change = { d -> Bifrost.step(d) }, press = { Bifrost.step(1) }, needsHelper = false, on = { Bifrost.active.isNotEmpty() })
+            }, change = { d -> Bifrost.step(d) }, press = { Bifrost.step(1) }, needsHelper = false)
             else Item("STICK LIGHTS", { if (Thor.led == 0) "OFF" else "${Thor.led}%" }, change = { d -> Thor.changeLed(Thor.led + d * 10) }, press = { Thor.changeLed(if (Thor.led > 0) 0 else 60) }, level = { Thor.led / 100f }),
             Item("CONTROLLER", { Thor.padNames.getOrElse(Thor.padModes.indexOf(Thor.pad)) { "XBOX" } },
                 change = { d -> Thor.changePad(cycle(Thor.padModes, Thor.pad, d)) }, press = { Thor.changePad(cycle(Thor.padModes, Thor.pad, 1)) }),
+            Item("BOTTOM\nSCREEN OFF", { "" }, press = { Thor.changeBottomOff(true) }, on = { Thor.bottomOff }, button = true),
         )
         2 -> listOf(
-            Item("WI-FI", { if (Thor.wifi) "ON" else "OFF" }, press = { Thor.toggleWifi() }, change = { Thor.toggleWifi() }, on = { Thor.wifi }),
-            Item("BLUETOOTH", { if (Thor.bluetooth) "ON" else "OFF" }, press = { Thor.toggleBluetooth() }, change = { Thor.toggleBluetooth() }, on = { Thor.bluetooth }),
-            Item("AIRPLANE MODE", { if (Thor.airplane) "ON" else "OFF" }, press = { Thor.toggleAirplane() }, change = { Thor.toggleAirplane() }, on = { Thor.airplane }),
-            Item("DO NOT DISTURB", { if (Thor.dnd) "ON" else "OFF" }, press = { Thor.toggleDnd() }, change = { Thor.toggleDnd() }, on = { Thor.dnd }),
-            Item("SCREENSHOT", { "TOP SCREEN" }, press = { Thor.screenshot() }),
-            Item("AYN BUTTON", { if (Store.settings.kokoManager) "KOKOMANAGER" else "AYN MENU" }, press = { Thor.setManager(!Store.settings.kokoManager) }, needsHelper = false),
+            Item("AYN BUTTON", { if (Store.settings.kokoManager) "KOKOMANAGER" else "AYN MENU" }, change = { Thor.setManager(!Store.settings.kokoManager) }, press = { Thor.setManager(!Store.settings.kokoManager) }, needsHelper = false),
+            Item("WI-FI", { "" }, press = { Thor.toggleWifi() }, on = { Thor.wifi }, button = true),
+            Item("BLUETOOTH", { "" }, press = { Thor.toggleBluetooth() }, on = { Thor.bluetooth }, button = true),
+            Item("AIRPLANE", { "" }, press = { Thor.toggleAirplane() }, on = { Thor.airplane }, button = true),
+            Item("DO NOT\nDISTURB", { "" }, press = { Thor.toggleDnd() }, on = { Thor.dnd }, button = true),
+            Item("SCREEN\nSHOT", { "" }, press = { Thor.screenshot() }, button = true),
         )
         else -> listOf(
-            Item("CLUSTERTUNE", { ClusterTune.status.ifEmpty { (ClusterTune.current ?: "A: OPEN").uppercase() } },
-                change = { d -> ClusterTune.step(d) }, press = { hide(); ClusterTune.open() }, needsHelper = false),
-            Item("PROTON VPN", { if (!Shortcuts.installed(ProtonVpn.PKG)) "NOT INSTALLED" else if (ProtonVpn.connected) "CONNECTED" else "OFF" },
-                press = { ProtonVpn.press() }, needsHelper = false, on = { ProtonVpn.connected }),
-            Item("BLIP", { if (Shortcuts.installed("net.blip.android")) "OPEN" else "NOT INSTALLED" }, press = { hide(); Shortcuts.open("net.blip.android", "BLIP") }, needsHelper = false),
-            Item("BIFROST", { if (Bifrost.installed) "OPEN" else "NOT INSTALLED" }, press = { hide(); Shortcuts.open(Bifrost.PKG, "BIFROST") }, needsHelper = false),
-            Item("SYSTEM SETTINGS", { "" }, press = { hide(); Shortcuts.systemSettings() }, needsHelper = false),
-            Item("KOKORO SETTINGS", { "" }, press = { hide(); openKokoroSettings() }, needsHelper = false),
+            Item("CLUSTERTUNE", { ClusterTune.status.ifEmpty { (ClusterTune.current ?: "◀ ▶ PROFILE").uppercase() } },
+                change = { d -> ClusterTune.step(d) }, press = { ClusterTune.step(1) }, needsHelper = false),
+            Item("PROTON\nVPN", { "" }, press = { ProtonVpn.press() }, needsHelper = false, on = { ProtonVpn.connected }, button = true),
+            Item("BLIP", { "" }, press = { hide(); Shortcuts.open("net.blip.android", "BLIP") }, needsHelper = false, button = true),
+            Item("BIFROST", { "" }, press = { hide(); Shortcuts.open(Bifrost.PKG, "BIFROST") }, needsHelper = false, on = { Bifrost.active.isNotEmpty() }, button = true),
+            Item("CLUSTER\nTUNE", { "" }, press = { hide(); ClusterTune.open() }, needsHelper = false, button = true),
+            Item("SYSTEM\nSETTINGS", { "" }, press = { hide(); Shortcuts.systemSettings() }, needsHelper = false, button = true),
+            Item("KOKORO\nSETTINGS", { "" }, press = { hide(); openKokoroSettings() }, needsHelper = false, button = true),
         )
     }
+
+    private const val COLS = 4
 
     private fun openKokoroSettings() {
         val c = App.instance
@@ -208,11 +213,23 @@ object KokoManager {
 
     private fun act(a: Act) {
         val list = items(tab)
+        val rows = list.count { !it.button }
+        val cur = list.getOrNull(idx)
+        fun go(to: Int) { if (to in list.indices && to != idx) { idx = to; Sfx.play(Sfx.S.NAV) } }
         when (a) {
-            Act.UP -> if (idx > 0) { idx--; Sfx.play(Sfx.S.NAV) }
-            Act.DOWN -> if (idx < list.size - 1) { idx++; Sfx.play(Sfx.S.NAV) }
-            Act.LEFT, Act.RIGHT -> list.getOrNull(idx)?.let { use(it, if (a == Act.RIGHT) 1 else -1) }
-            Act.A -> list.getOrNull(idx)?.let { use(it, 0) }
+            Act.UP -> when {
+                idx < rows -> go(idx - 1)
+                idx - COLS >= rows -> go(idx - COLS)
+                else -> go(rows - 1)
+            }
+            Act.DOWN -> when {
+                idx < rows - 1 -> go(idx + 1)
+                idx == rows - 1 -> go(rows)
+                else -> go(minOf(idx + COLS, list.lastIndex).takeIf { (it - rows) / COLS > (idx - rows) / COLS } ?: idx)
+            }
+            Act.LEFT, Act.RIGHT -> if (cur != null && !cur.button) use(cur, if (a == Act.RIGHT) 1 else -1)
+                else go(idx + if (a == Act.RIGHT) 1 else -1)
+            Act.A -> cur?.let { use(it, 0) }
             Act.L1, Act.L2 -> flip(-1)
             Act.R1, Act.R2 -> flip(1)
             Act.B, Act.START -> hide()
@@ -280,19 +297,35 @@ object KokoManager {
                     }
                     Spacer(Modifier.height(8.u))
                 }
-                // rows
+                // rows, then tall quick buttons
                 val list = items(tab)
-                val lazy = rememberLazyListState()
-                LaunchedEffect(idx, tab) { lazy.animateScrollToItem((idx - 2).coerceAtLeast(0)) }
-                LazyColumn(Modifier.weight(1f), state = lazy, verticalArrangement = Arrangement.spacedBy(6.u)) {
-                    itemsIndexed(list, key = { _, it -> it.label }) { i, it -> RowView(it, i == idx) { idx = i; use(it, 0) } }
+                val rows = list.filter { !it.button }
+                val buttons = list.filter { it.button }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.u)) {
+                    rows.forEachIndexed { i, it -> RowView(it, i == idx) { idx = i; use(it, 0) } }
+                    if (buttons.isNotEmpty()) {
+                        Tx("QUICK BUTTONS", 8f, pal.ink2, spacing = 1.6f, modifier = Modifier.padding(top = 4.u))
+                        buttons.chunked(COLS).forEachIndexed { r, line ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.u)) {
+                                for (c in 0 until COLS) {
+                                    val b = line.getOrNull(c)
+                                    Box(Modifier.weight(1f)) {
+                                        if (b != null) {
+                                            val i = rows.size + r * COLS + c
+                                            QuickButton(b, i == idx) { idx = i; use(b, 0) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 // footer
                 val msg = AppState.toastText
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (msg != null) Tx(msg, 10f, pal.ink, spacing = 1f, modifier = Modifier.weight(1f))
                     else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.u)) {
-                        Hint("A", "SELECT"); Hint("◀▶", "CHANGE"); Hint("B", "CLOSE")
+                        Hint("A", "PRESS"); Hint("◀▶", "CHANGE"); Hint("B", "CLOSE")
                     }
                     Chip("CLOSE", pal.ink, 10f, modifier = Modifier.tap("kmclose") { hide() })
                 }
@@ -322,7 +355,7 @@ object KokoManager {
         val off = it.needsHelper && !Thor.helper
         val fill = if (sel) pal.acc else pal.surf
         val fg = pal.on(fill)
-        Panel(Modifier.fillMaxWidth().height(40.u).tap("km:" + it.label) { onTap() }.graphicsLayer { alpha = if (off) 0.45f else 1f },
+        Panel(Modifier.fillMaxWidth().height(38.u).tap("km:" + it.label) { onTap() }.graphicsLayer { alpha = if (off) 0.45f else 1f },
             fill = fill, cut = 8f, stroke = if (sel) 2.4f else 1.6f, shadow = if (sel) 4f else 2f) {
             Row(Modifier.fillMaxSize().padding(horizontal = 12.u), verticalAlignment = Alignment.CenterVertically) {
                 it.on?.let { on -> Box(Modifier.size(9.u).clip(Pill).background(if (on()) (if (sel) pal.surf else pal.acc) else pal.soft)); Spacer(Modifier.width(8.u)) }
@@ -336,6 +369,26 @@ object KokoManager {
                 if (it.change != null && sel) { Arrow(true, 8f, fg); Spacer(Modifier.width(6.u)) }
                 Tx(it.value(), 11f, fg, spacing = 0.8f)
                 if (it.change != null && sel) { Spacer(Modifier.width(6.u)); Arrow(false, 8f, fg) }
+            }
+        }
+    }
+
+    /** Tall chamfer button: status dot centred at the top, name centred at the bottom; filled when on. */
+    @Composable
+    private fun QuickButton(it: Item, sel: Boolean, onTap: () -> Unit) {
+        val pal = LocalPal.current
+        val off = it.needsHelper && !Thor.helper
+        val on = it.on?.invoke() == true
+        val fill = if (on) pal.acc else pal.surf
+        val fg = pal.on(fill)
+        Panel(Modifier.fillMaxWidth().height(96.u).tap("kmb:" + it.label) { onTap() }.graphicsLayer { alpha = if (off) 0.45f else 1f },
+            fill = fill, cut = 10f, stroke = if (sel) 3.6f else 2f, shadow = if (sel) 5f else 4f) {
+            Box(Modifier.align(Alignment.TopCenter).padding(top = 14.u).size(14.u).clip(Pill)
+                .background(if (on) pal.surf else pal.soft))
+            Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 6.u, vertical = 10.u), horizontalAlignment = Alignment.CenterHorizontally) {
+                Tx(it.label, 10f, fg, head = true, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
+                val v = it.value()
+                if (v.isNotEmpty()) Tx(v, 7.5f, fg, spacing = 0.6f, align = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }
