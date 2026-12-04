@@ -496,7 +496,7 @@ object ConfigPage {
                 { "${Store.settings.iconThreshold}" }, change = { d -> Store.update { it.copy(iconThreshold = (it.iconThreshold + d * 16).coerceIn(16, 240)) } }),
             Opt("NOTIFICATION POP-UPS", "Show a banner on the showcase screen when something new arrives.",
                 { if (Store.settings.notifPopups) "ON" else "OFF" }, change = { Store.update { it.copy(notifPopups = !it.notifPopups) } }),
-            Opt("KOKOMANAGER", "What the AYN button opens: KOKOMANAGER (performance, fan, lights, screens, quick toggles, stats) or AYN's stock menu. KOKOMANAGER pauses AYN's menu while it's in charge.",
+            Opt("KOKOMANAGER", "What the AYN button opens: KOKOMANAGER (performance, fan, lights, screens, quick toggles, stats) or AYN's stock menu. While it's on, AYN's menu app is switched off (turn this off to bring it back, and do that before uninstalling KOKORO).",
                 { if (Store.settings.kokoManager) "ON" else "AYN MENU" }, change = { Thor.setManager(!Store.settings.kokoManager) }),
             Opt("OPEN KOKOMANAGER", "Open it now on the bottom screen. Long-press the AYN button to turn the bottom screen off; press it again to turn it back on.",
                 { if (Thor.helper) "HELPER OK" else "NO HELPER" }, press = { KokoManager.show() }),
