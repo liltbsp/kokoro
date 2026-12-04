@@ -93,7 +93,7 @@ object KokoManager {
                 change = { d -> Thor.changeFan(cycle(Thor.fanModes, Thor.fan, d)) }, press = { Thor.changeFan(cycle(Thor.fanModes, Thor.fan, 1)) }))
             add(Item("FAN SPEED", { if (Thor.fan == 6) "${Thor.fanPct}%" else "${Thor.fanPct}% · SETS CUSTOM" },
                 change = { d -> Thor.changeFanPct(Thor.fanPct + d * 5) }, level = { (Thor.fanPct - 35) / 65f }))
-            add(Item("DIRECT\nPOWER", { "" }, press = { Thor.changeDirect(!Thor.direct) }, on = { Thor.direct }, button = true))
+            add(Item("POWER\nSEPARATION", { "" }, press = { Thor.changeDirect(!Thor.direct) }, on = { Thor.direct }, button = true))
             add(Item("CLEAN\nMEMORY", { "" }, press = { Thor.cleanMemory() }, needsHelper = false, button = true))
             val g = AppState.nowPlaying ?: Library.recent().maxByOrNull { Store.stat(it.id).last }
             if (g != null) {
@@ -117,12 +117,13 @@ object KokoManager {
             Item("BOTTOM\nSCREEN OFF", { "" }, press = { Thor.changeBottomOff(true) }, on = { Thor.bottomOff }, button = true),
         )
         2 -> listOf(
+            Item("SCREENSHOT", { Thor.shotNames[Store.settings.shotTarget.coerceIn(0, 2)] + " · A" },
+                change = { d -> Store.update { it.copy(shotTarget = (it.shotTarget + d).mod(3)) } }, press = { Thor.screenshot() }),
             Item("AYN BUTTON", { if (Store.settings.kokoManager) "KOKOMANAGER" else "AYN MENU" }, change = { Thor.setManager(!Store.settings.kokoManager) }, press = { Thor.setManager(!Store.settings.kokoManager) }, needsHelper = false),
             Item("WI-FI", { "" }, press = { Thor.toggleWifi() }, on = { Thor.wifi }, button = true),
             Item("BLUETOOTH", { "" }, press = { Thor.toggleBluetooth() }, on = { Thor.bluetooth }, button = true),
             Item("AIRPLANE", { "" }, press = { Thor.toggleAirplane() }, on = { Thor.airplane }, button = true),
             Item("DO NOT\nDISTURB", { "" }, press = { Thor.toggleDnd() }, on = { Thor.dnd }, button = true),
-            Item("SCREEN\nSHOT", { "" }, press = { Thor.screenshot() }, button = true),
         )
         else -> listOf(
             Item("CLUSTERTUNE", { ClusterTune.status.ifEmpty { (ClusterTune.current ?: "◀ ▶ PROFILE").uppercase() } },
@@ -276,9 +277,11 @@ object KokoManager {
                 }
                 Spacer(Modifier.height(10.u))
                 // stats
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.u)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.u)) {
                     Stat("BATTERY", "${Thor.battery}%", if (Thor.charging) "CHARGING" else "%.0f°C".format(Thor.batTemp), Thor.battery / 100f, Modifier.weight(1f))
-                    Stat("CPU", if (Thor.cpuTemp > 0) "%.0f°".format(Thor.cpuTemp) else "--", "GPU " + if (Thor.gpuTemp > 0) "%.0f°".format(Thor.gpuTemp) else "--", (Thor.cpuTemp / 100f).coerceIn(0f, 1f), Modifier.weight(1f))
+                    Stat("CPU", if (Thor.cpuTemp > 0) "%.0f°".format(Thor.cpuTemp) else "--", "TEMP", (Thor.cpuTemp / 100f).coerceIn(0f, 1f), Modifier.weight(1f))
+                    Stat("GPU", "%.0f%%".format(Thor.gpuLoad), (if (Thor.gpuMhz > 0) "${Thor.gpuMhz}MHZ" else "") + if (Thor.gpuTemp > 0) " %.0f°".format(Thor.gpuTemp) else "", Thor.gpuLoad / 100f, Modifier.weight(1f))
+                    Stat("POWER", "%.1fW".format(Thor.watts), if (Thor.charging) "IN" else "DRAW", (Thor.watts / 20f).coerceIn(0f, 1f), Modifier.weight(1f))
                     Stat("RAM", "%.1fG".format(Thor.ramUsed), "OF %.0fG".format(Thor.ramTotal), if (Thor.ramTotal > 0) Thor.ramUsed / Thor.ramTotal else 0f, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(12.u))
@@ -337,10 +340,10 @@ object KokoManager {
     private fun Stat(label: String, big: String, small: String, level: Float, modifier: Modifier) {
         val pal = LocalPal.current
         Panel(modifier.height(78.u), fill = pal.surf, cut = 10f, stroke = 2f, shadow = 4f) {
-            Column(Modifier.padding(horizontal = 10.u, vertical = 8.u)) {
-                Tx(label, 8f, pal.ink2, spacing = 1.6f)
-                Tx(big, 22f, head = true)
-                Tx(small, 8f, pal.ink2, spacing = 1f)
+            Column(Modifier.padding(horizontal = 7.u, vertical = 8.u)) {
+                Tx(label, 7.5f, pal.ink2, spacing = 1.2f)
+                Tx(big, 16f, head = true)
+                Tx(small, 7f, pal.ink2, spacing = 0.6f)
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.fillMaxWidth().height(5.u).clip(Pill).background(pal.soft)) {
                     Box(Modifier.fillMaxWidth(level.coerceIn(0f, 1f)).fillMaxHeight().background(pal.acc))
