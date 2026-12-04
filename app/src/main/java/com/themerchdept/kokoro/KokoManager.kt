@@ -117,13 +117,14 @@ object KokoManager {
             Item("BOTTOM\nSCREEN OFF", { "" }, press = { Thor.changeBottomOff(true) }, on = { Thor.bottomOff }, button = true),
         )
         2 -> listOf(
-            Item("SCREENSHOT", { Thor.shotNames[Store.settings.shotTarget.coerceIn(0, 2)] + " · A" },
-                change = { d -> Store.update { it.copy(shotTarget = (it.shotTarget + d).mod(3)) } }, press = { Thor.screenshot() }),
             Item("AYN BUTTON", { if (Store.settings.kokoManager) "KOKOMANAGER" else "AYN MENU" }, change = { Thor.setManager(!Store.settings.kokoManager) }, press = { Thor.setManager(!Store.settings.kokoManager) }, needsHelper = false),
             Item("WI-FI", { "" }, press = { Thor.toggleWifi() }, on = { Thor.wifi }, button = true),
             Item("BLUETOOTH", { "" }, press = { Thor.toggleBluetooth() }, on = { Thor.bluetooth }, button = true),
             Item("AIRPLANE", { "" }, press = { Thor.toggleAirplane() }, on = { Thor.airplane }, button = true),
             Item("DO NOT\nDISTURB", { "" }, press = { Thor.toggleDnd() }, on = { Thor.dnd }, button = true),
+            Item("SHOT\nTOP", { "" }, press = { Thor.screenshot(0) }, button = true),
+            Item("SHOT\nBOTTOM", { "" }, press = { Thor.screenshot(1) }, button = true),
+            Item("SHOT\nBOTH", { "" }, press = { Thor.screenshot(2) }, button = true),
         )
         else -> listOf(
             Item("CLUSTERTUNE", { ClusterTune.status.ifEmpty { (ClusterTune.current ?: "◀ ▶ PROFILE").uppercase() } },
