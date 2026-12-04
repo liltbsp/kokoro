@@ -53,17 +53,29 @@ object Extras {
 fun AnimatedArt(file: File, modifier: Modifier = Modifier, crop: Boolean = false) {
     val d = produceState<Drawable?>(null, file.absolutePath, Art.version) {
         value = withContext(Dispatchers.IO) {
-            runCatching { ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) }.getOrNull()
+            runCatching {
+                // decode small: a tile never needs more than ~480px, and full-size animated frames add up fast
+                ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) { dec, info, _ ->
+                    val big = maxOf(info.size.width, info.size.height)
+                    var sample = 1
+                    while (big / (sample * 2) >= 480) sample *= 2
+                    if (sample > 1) dec.setTargetSampleSize(sample)
+                    dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                }
+            }.getOrNull()
         }
     }.value ?: return
-    DisposableEffect(d) {
-        (d as? AnimatedImageDrawable)?.apply { repeatCount = AnimatedImageDrawable.REPEAT_INFINITE; start() }
-        onDispose { (d as? AnimatedImageDrawable)?.stop() }
-    }
-    // tick every frame while animated so the canvas redraws the drawable's current frame
+    // redraw only when the GIF itself moves to its next frame (not every display refresh)
     var tick by androidx.compose.runtime.remember(d) { androidx.compose.runtime.mutableLongStateOf(0L) }
-    if (d is AnimatedImageDrawable) androidx.compose.runtime.LaunchedEffect(d) {
-        while (true) androidx.compose.runtime.withFrameNanos { tick = it }
+    DisposableEffect(d) {
+        val anim = d as? AnimatedImageDrawable
+        anim?.callback = object : Drawable.Callback {
+            override fun invalidateDrawable(who: Drawable) { tick++ }
+            override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) {}
+            override fun unscheduleDrawable(who: Drawable, what: Runnable) {}
+        }
+        anim?.apply { repeatCount = AnimatedImageDrawable.REPEAT_INFINITE; start() }
+        onDispose { anim?.stop(); anim?.callback = null }
     }
     androidx.compose.foundation.Canvas(modifier) {
         tick // read so each frame invalidates the draw
