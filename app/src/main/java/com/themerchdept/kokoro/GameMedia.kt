@@ -14,6 +14,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.runtime.setValue
@@ -165,4 +167,23 @@ object Jingle {
     }
 
     fun leave() { lastId = null; job?.cancel(); stop() }
+}
+
+
+/** A game's logo, gently bobbing up and down (still in lite mode). */
+@Composable
+fun FloatingLogo(img: androidx.compose.ui.graphics.ImageBitmap, modifier: Modifier = Modifier, lift: Float = 6f) {
+    val liftPx = with(androidx.compose.ui.platform.LocalDensity.current) { (LocalU.current * lift).toPx() }
+    val t = if (Perf.lite) 0f else {
+        val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "logo")
+        tr.animateFloat(0f, (2 * Math.PI).toFloat(),
+            androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(3600, easing = androidx.compose.animation.core.LinearEasing)),
+            label = "logoT").value
+    }
+    Image(img, null, contentScale = ContentScale.Fit, modifier = modifier.graphicsLayer {
+        translationY = kotlin.math.sin(t) * liftPx
+        rotationZ = kotlin.math.sin(t * 0.5f) * 1.2f
+        val s = 1f + kotlin.math.cos(t) * 0.012f
+        scaleX = s; scaleY = s
+    })
 }
