@@ -542,13 +542,17 @@ object ConfigPage {
         val idx = AppState.cursor(key()).coerceIn(0, (rows.size - 1).coerceAtLeast(0))
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.u)) {
             // tab strip
-            Row(Modifier.fillMaxWidth().height(24.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.u)) {
+            Row(Modifier.fillMaxWidth().height(24.u), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.u, Alignment.CenterHorizontally)) {
                 Tx("L2", 8f, pal.ink2, head = true)
+                Spacer(Modifier.width(2.u))
                 tabs.forEachIndexed { i, (name, _) ->
-                    Box(Modifier.weight(1f).tap("cfgtab$i") { tab = i; Sfx.play(Sfx.S.TOGGLE) }, contentAlignment = Alignment.Center) {
-                        Chip(name, if (i == tab) pal.acc else pal.surf, 8.5f, head = i == tab)
+                    // each chip is as wide as its word, so nothing gets cut off
+                    Box(Modifier.tap("cfgtab$i") { tab = i; Sfx.play(Sfx.S.TOGGLE) }, contentAlignment = Alignment.Center) {
+                        Chip(name, if (i == tab) pal.acc else pal.surf, 8.5f, head = true)
                     }
                 }
+                Spacer(Modifier.width(2.u))
                 Tx("R2", 8f, pal.ink2, head = true)
             }
             PageSlide(tab, Modifier.weight(1f).fillMaxWidth()) { t ->
