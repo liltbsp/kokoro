@@ -101,6 +101,12 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
   - It holds the app icon, full image, a SHOW FULL IMAGE on/off switch, and whether the icon sits on top of the image.
   - For game-apps it also has every game slot: box art, grid icon, hero, logo, screenshot, GIF, video and jingle.
 - **Game-apps look like games everywhere**: the top screen shows the full game showcase (box art, GIF corner, stats, video panel, hero wallpaper, jingle), and Apps, Home, the dock and folders use their game art. X opens the game menu, and APP OPTIONS… there leads to the app menu.
+- **0.7.7 stability**:
+  - Black box: crashes are written to `Kokoro/crash-log.txt`, and any UI freeze over 4 seconds is written to `Kokoro/freeze-log.txt` (what it was stuck on, plus memory use).
+  - GIFs decode at tile size and only redraw when their frame changes, so they use far less memory and battery.
+  - The KOKOBOARD shortcut stops watching controller buttons while a game runs, so games get input directly.
+  - The first boot screen runs 1.5x longer.
+- **Scraping uses your names**: iiDB and libretro art searches try a renamed game's new name first, then its file name. Renaming a game also lets the automatic scraper try it again.
 - **MUSIC settings tab**:
   - LAUNCHER MUSIC on/off.
   - MUSIC FOLDER: pick any folder in the file manager, or go back to the default.
@@ -134,7 +140,7 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
   Its art is stored in Kokoro/android. To undo, X on the app → TREAT AS AN APP.
 
 ## What's new in 0.7.2
-- **Rename anything**: games (X → RENAME), apps (X → RENAME, also changes them on Home and the dock), and every home tile, folder and system folder (X on the tile → RENAME). Leave the name empty to go back to the original. Renamed games still scrape art under their real name.
+- **Rename anything**: games (X → RENAME), apps (X → RENAME, also changes them on Home and the dock), and every home tile, folder and system folder (X on the tile → RENAME). Leave the name empty to go back to the original. Renamed games search iiDB (and libretro) by your new name first, then by the file name.
 - **WITCHING HOUR**: a black and orange Halloween theme. It's dark mode, with pumpkin-orange accents and bone-white text.
 
 ## What's new in 0.7.1
