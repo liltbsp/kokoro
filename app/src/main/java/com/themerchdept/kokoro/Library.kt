@@ -294,7 +294,11 @@ object Art {
         mem.get(key)?.let { return@withContext it }
         val f = find(game, kind) ?: return@withContext (
             // an Android game with no art yet still shows its app icon as cover/grid icon
-            if (kind == Kind.COVER || kind == Kind.ICON) AppGames.appOf(game)?.let { AppsRepo.icon(it) } else null
+            if (kind == Kind.COVER || kind == Kind.ICON || kind == Kind.HERO) AppGames.appOf(game)?.let { app ->
+                Folders.style("app:" + app.id).art.takeIf { it.isNotEmpty() && File(it).isFile }?.let { path ->
+                    runCatching { BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap() }.getOrNull()
+                } ?: if (kind == Kind.HERO) null else AppsRepo.icon(app)
+            } else null
         )
         runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

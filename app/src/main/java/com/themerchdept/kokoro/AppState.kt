@@ -121,6 +121,7 @@ object AppState {
         pendingBadge = null
         ArtBrowser.dismiss()
         Notifs.dismissCenter()
+        if (FileArt.isOpen) FileArt.close()
         if (FolderPicker.isOpen) FolderPicker.close()
         if (TileMenu.isOpen) TileMenu.close()
         pageDir = -1
@@ -314,7 +315,7 @@ object AppState {
     }
 
     /** Full-panel art for a home tile (folder, system, collection). Kept in Kokoro/tiles so it survives reinstalls. */
-    fun pickTileArt(key: String) {
+    fun pickTileArt(key: String, hideIcon: Boolean = false) {
         pickFile(arrayOf("image/*")) { uri ->
             val ctx = activityRef?.get() ?: App.instance
             val mime = ctx.contentResolver.getType(uri) ?: ""
@@ -322,7 +323,7 @@ object AppState {
             val safe = key.replace(Regex("[^A-Za-z0-9_-]"), "_")
             val dest = java.io.File(java.io.File(Backup.dir(), "tiles"), "$safe.$ext")
             importRaw(uri, dest) { ok ->
-                if (ok) { Folders.setStyle(key) { it.copy(art = dest.absolutePath) }; Sfx.play(Sfx.S.FAVE); toast("TILE ART SET") }
+                if (ok) { Folders.setStyle(key) { it.copy(art = dest.absolutePath, showIcon = if (hideIcon) false else it.showIcon) }; Sfx.play(Sfx.S.FAVE); toast(if (hideIcon) "FULL IMAGE SET" else "TILE ART SET") }
                 else error("COULDN'T SAVE THAT IMAGE")
             }
         }
@@ -375,6 +376,7 @@ object AppState {
             lastStart = now
         }
         if (ArtBrowser.isOpen) { ArtBrowser.onAct(a); return }
+        if (FileArt.isOpen) { FileArt.onAct(a); return }
         if (Notifs.open) { Notifs.onAct(a); return }
         if (FolderPicker.isOpen) { FolderPicker.onAct(a); return }
         if (TileMenu.isOpen) { TileMenu.onAct(a); return }

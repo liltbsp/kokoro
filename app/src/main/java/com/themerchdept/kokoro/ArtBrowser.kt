@@ -247,7 +247,7 @@ object ArtBrowser {
         Row(Modifier.fillMaxSize().padding(horizontal = 30.u, vertical = 24.u)) {
             Box(Modifier.weight(1.4f).fillMaxHeight()) {
                 Panel(Modifier.fillMaxSize(), fill = pal.surf, cut = 22f, stroke = 3f, shadow = 9f) {
-                    val shape = SoftChamfer(20.u, 18.u)
+                    val shape = bevelShape(22f)
                     when {
                         v == null -> Notice(G.SEARCH, if (loading) "LOADING" else "PICK SOMETHING", g.title)
                         v.audio -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -255,10 +255,10 @@ object ArtBrowser {
                             Spacer(Modifier.height(10.u))
                             Box(Modifier.tap("listen") { Jingle.preview(v.url) }) { Chip("Y · LISTEN", pal.ink, 12f) }
                         }
-                        v.video -> Box(Modifier.fillMaxSize().padding(4.u).clip(shape)) { LoopVideo(v.url, startDelayMs = 250) }
+                        v.video -> Box(Modifier.fillMaxSize().padding(BEVEL.u).clip(shape)) { LoopVideo(v.url, startDelayMs = 250) }
                         else -> {
                             val big = rememberRemote(v.url, 900) ?: rememberRemote(v.thumb, 300)
-                            if (big != null) Image(big, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(10.u).clip(shape))
+                            if (big != null) Image(big, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(BEVEL.u).clip(shape))
                             else Notice(G.SPARKLE, "LOADING", "")
                         }
                     }

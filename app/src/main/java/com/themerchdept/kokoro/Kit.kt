@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -160,6 +161,21 @@ class SoftChamfer(private val cut: Dp, private val round: Dp) : Shape {
 }
 
 val Pill = RoundedCornerShape(percent = 50)
+
+/** Gap between a panel's keyline and the picture inside it. */
+const val BEVEL = 5f
+
+/**
+ * The exact inner outline of a Panel(cut = [cut]) shrunk by [inset] units: the same chamfer and the same
+ * corner curve, just parallel to the border, so the bevel is an even band all the way round.
+ */
+@Composable
+fun bevelShape(cut: Float, inset: Float = BEVEL): Shape =
+    SoftChamfer((cut - inset * 0.83f).coerceAtLeast(0f).u, (cut * 0.9f - inset).coerceAtLeast(0f).u)
+
+/** Padding + clip for a picture sitting inside a Panel(cut = [cut]). */
+@Composable
+fun Modifier.bevelled(cut: Float, inset: Float = BEVEL): Modifier = this.padding(inset.u).clip(bevelShape(cut, inset))
 
 /** Flat fill + keyline + hard offset shadow. */
 fun Modifier.flat(fill: Color, ink: Color, shape: Shape, stroke: Dp, shadow: Dp): Modifier = this.drawBehind {

@@ -94,6 +94,7 @@ fun GridWindow() {
             if (ArtBrowser.isOpen) ArtBrowser.Grid()
             if (Notifs.open) Notifs.Center()
             if (TileMenu.isOpen) TileMenu.View()
+            if (FileArt.isOpen) FileArt.View()
             if (FolderPicker.isOpen) FolderPicker.View()
             if (AppState.textPrompt != null) PromptBoard()
             AppState.pendingBadge?.let { BadgePopup(it) }

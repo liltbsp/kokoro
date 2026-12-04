@@ -85,7 +85,7 @@ fun ArtOrPlaceholder(art: ImageBitmap?, code: String, title: String, modifier: M
             Image(
                 art, contentDescription = null,
                 contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().padding(3.u).clip(SoftChamfer((cut - 2f).u, (cut - 2f).u)),
+                modifier = Modifier.fillMaxSize().bevelled(cut),
             )
         } else {
             Halftone(12, 6, 12f, 3.5f, Modifier.align(Alignment.BottomStart).padding(10.u))
@@ -230,7 +230,7 @@ object HomePage {
             val glyph = glyphByName(st.glyph) ?: t.glyph
             ShapedTile(t.key, sel, fill, stroke = 2f, shadow = 4f) { round ->
                 t.app?.let { with(Notifs) { Dot(it.pkg) } }
-                val hasArt = TileArt(st)
+                val hasArt = TileArtInset(t.key, st, 14f)
                 // system folders get their hardware drawing as a faint backdrop
                 if (!hasArt && t.key.startsWith("sys:")) ConsoleArt.res(t.key.removePrefix("sys:"))?.let { r ->
                     ConsoleImage(r, alpha = 0.26f, tint = fg, modifier = Modifier.matchParentSize().padding(if (round) 14.u else 6.u))
@@ -290,7 +290,7 @@ object HomePage {
                     val st = Folders.style(t.key)
                     val glyph = glyphByName(st.glyph) ?: t.glyph
                     Panel(Modifier.fillMaxSize().tap("bigtile") { t.open() }, fill = fill, cut = 26f, stroke = 3f, shadow = 10f) {
-                        val hasArt = Box(Modifier.matchParentSize().padding(3.u).clip(SoftChamfer(24.u, 22.u))) { TileArt(st) }.let { st.art.isNotEmpty() }
+                        val hasArt = Box(Modifier.matchParentSize().bevelled(26f)) { TileArt(st) }.let { st.art.isNotEmpty() }
                         if (!hasArt) Tx("%02d".format(idx + 1), 18f, pal.on(fill), head = true, modifier = Modifier.align(Alignment.TopStart).padding(16.u))
                         if (st.showIcon) Box(Modifier.align(Alignment.Center)) {
                             if (t.app != null) {
@@ -564,7 +564,7 @@ object GamesPage {
         val video = remember(g.id, Art.version, Perf.lite) { if (Perf.lite) null else Art.findVideo(g) }
         var playing by remember(g.id, Art.version) { mutableStateOf(false) }
         Panel(modifier.tap("media") { GameMenu.open(g) }, fill = pal.ink, cut = 14f, stroke = 2.4f, shadow = 7f) {
-            val clip = Modifier.fillMaxSize().padding(3.u).clip(SoftChamfer(12.u, 11.u))
+            val clip = Modifier.fillMaxSize().bevelled(14f)
             if (shot != null) Image(shot, null, contentScale = ContentScale.Crop, modifier = clip)
             else Box(clip) { Glyph(G.PAD, pal.ink2, Modifier.align(Alignment.Center).size(46.u), shadow = false) }
             if (video != null) {

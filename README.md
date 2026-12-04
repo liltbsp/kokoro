@@ -94,11 +94,18 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
 
 ---
 
+## What's new in 0.7.5
+- **ART FROM FILES** (X on any game, including Android games): one menu with every art slot (box art, grid icon, hero background, logo, screenshot, GIF, gameplay video, jingle). A picks a file and X removes it. These are the same slots iiDB fills, so Android games can have the full set without iiDB.
+- **Full images for apps**: X on any app → FULL IMAGE FROM FILE. The picture fills the whole tile in Apps, on Home, in the dock and in folders, and the app showcase, instead of the small icon. Android games use it as their cover and background until they have real art. RESET ICON & IMAGE undoes it.
+- **Notifications drawer**: swipe in from the right edge of the bottom screen (or tap the bell) to open it, and drag it back to the right to close it. Swipe any notification sideways to clear it.
+- **Even bevels**: pictures inside panels now follow the exact shape of the black border, with a slightly thicker, even gap all the way round (the big showcase art, game covers, the video panel, art-grid tiles, and custom tile art).
+
 ## What's new in 0.7.4
 - **LOW RAM MODE** (Settings → GAMES): for heavy games.
   - When a game starts, KOKORO drops its cached art, iiDB thumbnails, players and sounds, stops all background motion, and keeps the bottom screen MINIMAL or OFF.
   - It also hands memory back whenever Android says it's running low.
 - **NOW PLAYING SCREEN**: FULL (GIF and wallpaper), MINIMAL (near-black text, nothing moving) or OFF (pure black, so AMOLED pixels are off; tap twice to return).
+- **Double-tap START** opens KOKORO's settings from anywhere.
 - **ALWAYS LITE**: run KOKORO light all the time, with a smaller art cache and no video previews, GIFs, wallpaper or background motion.
 
 ## What's new in 0.7.3

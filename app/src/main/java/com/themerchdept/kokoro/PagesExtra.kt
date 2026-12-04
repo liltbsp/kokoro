@@ -82,6 +82,12 @@ object AppsPage {
                                 }) {
                                     ShapedTile("app:" + app.id, sel, if (sel) pal.acc else pal.surf, cut = 12f, stroke = 1.8f, shadow = 3f) { round ->
                                         with(Notifs) { Dot(app.pkg) }
+                                        val st = Folders.style("app:" + app.id)
+                                        if (TileArtInset("app:" + app.id, st, 12f)) {
+                                            // full image: no little icon, just the name if wanted
+                                            if (st.showTitle) Chip(app.displayName.uppercase().take(12), pal.surf, 7.5f, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.u))
+                                            return@ShapedTile
+                                        }
                                         Column(Modifier.fillMaxSize().padding(if (round) 14.u else 8.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                             AppsRepo.icon(app)?.let { Image(it, null, Modifier.size((if (round) 40f else 46f).times(GridSize.scale).u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(40.u))
                                             Spacer(Modifier.height(if (round) 3.u else 6.u))
@@ -110,8 +116,11 @@ object AppsPage {
         val app = AppsRepo.ordered().getOrNull(AppState.cursor("apps")) ?: run { ShowcaseIdle(); return }
         Box(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                val st = Folders.style("app:" + app.id)
                 Panel(Modifier.size(300.u).tap("app") { AppState.launchApp(app) }, fill = pal.surf, cut = 26f, stroke = 3f, shadow = 10f, contentAlignment = Alignment.Center) {
-                    AppsRepo.icon(app)?.let { Image(it, null, Modifier.size(190.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(160.u))
+                    val full = st.art.isNotEmpty() && java.io.File(st.art).isFile
+                    if (full) Box(Modifier.matchParentSize().bevelled(26f)) { TileArt(st) }
+                    if (!full || st.showIcon) AppsRepo.icon(app)?.let { Image(it, null, Modifier.size(if (full) 110.u else 190.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(160.u))
                 }
                 Spacer(Modifier.width(36.u))
                 Column(Modifier.weight(1f)) {

@@ -237,14 +237,31 @@ object GridSize {
 @Composable
 fun ArtTile(key: String, sel: Boolean, img: androidx.compose.ui.graphics.ImageBitmap?, fallback: String, modifier: Modifier = Modifier) {
     val pal = LocalPal.current
-    val shape = TileShapes.shape(TileShapes.kind(key), 12f)
+    val inset = 4f
+    val shape = innerTileShape(key, 12f, inset)
     ShapedTile(key, sel, if (sel) pal.acc else pal.surf, modifier, cut = 12f, stroke = 2f, shadow = 3f) { _ ->
         if (img != null) {
             Image(img, null, contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize().padding(2.5.u).clip(shape))
+                modifier = Modifier.matchParentSize().padding(inset.u).clip(shape))
         } else {
             Tx(fallback.uppercase(), 9f, pal.on(if (sel) pal.acc else pal.surf), maxLines = 3,
                 align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(8.u))
         }
     }
+}
+
+/** The tile's own shape, shrunk evenly by [inset] (same chamfer/corner curve, parallel to the keyline). */
+@Composable
+fun innerTileShape(key: String, cut: Float, inset: Float = 4f): androidx.compose.ui.graphics.Shape = when (val kind = TileShapes.kind(key)) {
+    0 -> bevelShape(cut, inset)
+    1 -> RoundedCornerShape(((cut * 1.5f) - inset).coerceAtLeast(0f).u)
+    else -> TileShapes.shape(kind, cut)
+}
+
+/** Custom tile art (folders, systems, apps' full images) sitting inside the tile with an even bevel. */
+@Composable
+fun BoxScope.TileArtInset(key: String, style: TileStyle, cut: Float, inset: Float = 4f): Boolean {
+    if (style.art.isEmpty() || !java.io.File(style.art).isFile) return false
+    Box(Modifier.matchParentSize().padding(inset.u).clip(innerTileShape(key, cut, inset))) { TileArt(style) }
+    return true
 }

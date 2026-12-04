@@ -178,6 +178,7 @@ object FolderPage {
                         }
                     }
                     is FItem.AppItem -> {
+                        if (TileArtInset(item.key, Folders.style("app:" + item.app.id), 12f)) { with(Notifs) { Dot(item.app.pkg) }; return@ShapedTile }
                         Column(Modifier.fillMaxSize().padding(if (round) 14.u else 8.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                             AppsRepo.icon(item.app)?.let { Image(it, null, Modifier.size(42.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(36.u))
                             Spacer(Modifier.height(4.u))

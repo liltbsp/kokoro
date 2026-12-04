@@ -110,6 +110,8 @@ object Dock {
             if (app != null) {
                 val fill = if (sel) pal.acc else pal.field
                 ShapedTile("dock:" + app.id, sel, fill, cut = 10f, stroke = 2f, shadow = 3f) { _ ->
+                    val st = Folders.style("app:" + app.id)
+                    if (TileArtInset("dock:" + app.id, st, 10f, 3f)) { with(Notifs) { Dot(app.pkg, 15f) }; return@ShapedTile }
                     AppsRepo.icon(app)?.let { Image(it, null, Modifier.align(Alignment.Center).size(38.u)) }
                         ?: Glyph(G.GRID, pal.soft, Modifier.align(Alignment.Center).size(30.u))
                     with(Notifs) { Dot(app.pkg, 15f) }
