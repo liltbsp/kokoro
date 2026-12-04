@@ -261,6 +261,16 @@ fun innerTileShape(key: String, cut: Float, inset: Float = 4f): androidx.compose
 /** Custom tile art (folders, systems, apps' full images) sitting inside the tile with an even bevel. */
 @Composable
 fun BoxScope.TileArtInset(key: String, style: TileStyle, cut: Float, inset: Float = 4f): Boolean {
+    val appId = when { key.startsWith("app:") -> key.removePrefix("app:"); key.startsWith("dock:") -> key.removePrefix("dock:"); else -> null }
+    if (appId != null && appId in Store.iconFull) {
+        val app = AppsRepo.byId(appId)
+        val img = app?.let { AppsRepo.bigIcon(it) }
+        if (img != null) {
+            androidx.compose.foundation.Image(img, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.matchParentSize().padding(inset.u).clip(innerTileShape(key, cut, inset)))
+            return true
+        }
+    }
     if (style.activeArt.isEmpty() || !java.io.File(style.activeArt).isFile) return false
     Box(Modifier.matchParentSize().padding(inset.u).clip(innerTileShape(key, cut, inset))) { TileArt(style) }
     return true
