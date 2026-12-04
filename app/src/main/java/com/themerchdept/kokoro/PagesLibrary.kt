@@ -53,6 +53,8 @@ data class Tile(
     val count: Int?,
     val sub: String,
     val app: AppEntry? = null,
+    /** A game pinned straight to Home. */
+    val game: Game? = null,
     val open: () -> Unit,
 )
 
@@ -135,6 +137,13 @@ object HomePage {
             out += Tile("sys:${s.id}", s.code, s.name, s.code, null, lib.bySystem[s.id]?.size ?: 0, "${s.maker} · ${s.year}") { AppState.push(Page.Games("sys:${s.id}")) }
         }
         Store.pinned.forEach { id ->
+            if (id.startsWith("game:")) {
+                lib.byId[id.removePrefix("game:")]?.let { g ->
+                    out += Tile(id, g.title.uppercase().take(10), g.title.uppercase(), null, null, null,
+                        (Systems.byId(g.system)?.name ?: "GAME") + " · PINNED", game = g) { AppState.launchGame(g) }
+                }
+                return@forEach
+            }
             AppsRepo.byId(id)?.let { app ->
                 out += Tile("app:$id", app.displayName.uppercase().take(8), app.displayName.uppercase(), null, null, null, "ANDROID APP", app) { AppState.launchApp(app) }
             }
@@ -162,9 +171,12 @@ object HomePage {
         return when (a) {
             Act.A -> { t.getOrNull(AppState.cursor("home").coerceIn(0, t.lastIndex))?.open?.invoke(); true }
             Act.X -> {
-                val app = t.getOrNull(AppState.cursor("home"))?.app
-                val key = t.getOrNull(AppState.cursor("home"))?.key
-                if (app != null) AppMenu.open(app) else if (key != null) TileMenu.open(key)
+                val tile = t.getOrNull(AppState.cursor("home"))
+                when {
+                    tile?.app != null -> AppMenu.open(tile.app)
+                    tile?.game != null -> GameMenu.open(tile.game)
+                    tile != null -> TileMenu.open(tile.key)
+                }
                 true
             }
             Act.Y -> { AppState.push(Page.Apps); true }
@@ -228,6 +240,12 @@ object HomePage {
             val st = Folders.style(t.key)
             val label = st.title.ifEmpty { t.label }
             val glyph = glyphByName(st.glyph) ?: t.glyph
+            if (t.game != null) {
+                val img = rememberArt(t.game, Art.Kind.ICON) ?: rememberArt(t.game, Art.Kind.COVER)
+                ArtTile(t.key, sel, img, t.game.title)
+                if (held) Chip("MOVE", pal.ink, 9f, modifier = Modifier.align(Alignment.TopCenter).offset(0.u, (-10).u))
+                return@Box
+            }
             ShapedTile(t.key, sel, fill, stroke = 2f, shadow = 4f) { round ->
                 t.app?.let { with(Notifs) { Dot(it.pkg) } }
                 val hasArt = TileArtInset(t.key, st, 14f)
@@ -279,6 +297,7 @@ object HomePage {
         }
         val idx = AppState.cursor("home").coerceIn(0, tiles.lastIndex)
         val t = tiles[idx]
+        if (t.game != null) { GamesPage.GameShow(t.game); return }
         val fill = pal.tiles[idx % pal.tiles.size]
         Box(Modifier.fillMaxSize()) {
             Halftone(18, 7, 14f, 4.5f, Modifier.align(Alignment.BottomStart).offset((-6).u, 8.u))
@@ -290,7 +309,7 @@ object HomePage {
                     val st = Folders.style(t.key)
                     val glyph = glyphByName(st.glyph) ?: t.glyph
                     Panel(Modifier.fillMaxSize().tap("bigtile") { t.open() }, fill = fill, cut = 26f, stroke = 3f, shadow = 10f) {
-                        val hasArt = Box(Modifier.matchParentSize().bevelled(26f)) { TileArt(st) }.let { st.art.isNotEmpty() }
+                        val hasArt = Box(Modifier.matchParentSize().bevelled(26f)) { TileArt(st) }.let { st.activeArt.isNotEmpty() }
                         if (!hasArt) Tx("%02d".format(idx + 1), 18f, pal.on(fill), head = true, modifier = Modifier.align(Alignment.TopStart).padding(16.u))
                         if (st.showIcon) Box(Modifier.align(Alignment.Center)) {
                             if (t.app != null) {

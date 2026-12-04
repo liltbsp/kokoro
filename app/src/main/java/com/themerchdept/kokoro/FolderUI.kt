@@ -52,15 +52,14 @@ fun rememberFileImage(path: String, maxPx: Int = 720): ImageBitmap? =
 /** Draws a tile's custom art filling the whole panel (animated if it's a GIF). Returns true if it drew something. */
 @Composable
 fun BoxScope.TileArt(style: TileStyle): Boolean {
-    if (style.art.isEmpty()) return false
-    val f = File(style.art)
+    if (style.activeArt.isEmpty()) return false
+    val f = File(style.activeArt)
     if (!f.isFile) return false
     if (f.extension.lowercase() in setOf("gif", "webp")) {
-        AnimatedArt(f, Modifier.matchParentSize())
-        // AnimatedArt fits; fine for tiles with matching ratios
+        AnimatedArt(f, Modifier.matchParentSize(), crop = true)
         return true
     }
-    val img = rememberFileImage(style.art) ?: return true
+    val img = rememberFileImage(style.activeArt) ?: return true
     Image(img, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
     return true
 }

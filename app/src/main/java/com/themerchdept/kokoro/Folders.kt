@@ -63,11 +63,16 @@ data class TileStyle(
     val glyph: String = "",
     /** How the folder shows its contents: 0 = default (Settings), 1 = list / labelled tiles, 2 = art grid. */
     val view: Int = 0,
+    /** Custom art switched on (kept on disk when switched off). */
+    val artOn: Boolean = true,
 ) {
-    fun toJson(): JSONObject = JSONObject().put("art", art).put("showTitle", showTitle).put("showIcon", showIcon).put("title", title).put("glyph", glyph).put("view", view)
+    /** The art path to actually draw ("" when none or switched off). */
+    val activeArt: String get() = if (artOn) art else ""
+
+    fun toJson(): JSONObject = JSONObject().put("art", art).put("showTitle", showTitle).put("showIcon", showIcon).put("title", title).put("glyph", glyph).put("view", view).put("artOn", artOn)
 
     companion object {
-        fun from(o: JSONObject) = TileStyle(o.optString("art"), o.optBoolean("showTitle", true), o.optBoolean("showIcon", true), o.optString("title"), o.optString("glyph"), o.optInt("view"))
+        fun from(o: JSONObject) = TileStyle(o.optString("art"), o.optBoolean("showTitle", true), o.optBoolean("showIcon", true), o.optString("title"), o.optString("glyph"), o.optInt("view"), o.optBoolean("artOn", true))
     }
 }
 

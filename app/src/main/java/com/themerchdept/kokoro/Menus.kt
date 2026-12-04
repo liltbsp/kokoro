@@ -81,7 +81,7 @@ object QuickMenu {
 // X on a game: options
 // ======================================================================
 object GameMenu {
-    private const val ROWS = 10
+    private const val ROWS = 11
 
     fun open(g: Game) {
         AppState.menuGame = g
@@ -112,9 +112,14 @@ object GameMenu {
                 3 -> { AppState.menuGame = null; if (g.system == AppGames.SYSTEM && Store.iidbKey.isEmpty()) FileArt.open(g) else ArtBrowser.open(g) }
                 4 -> { AppState.menuGame = null; FileArt.open(g) }
                 5 -> { AppState.menuGame = null; FolderPicker.open("game:" + g.id) }
-                6 -> { AppState.menuGame = null; AppState.prompt("RENAME GAME", g.title) { n -> Store.setName("game:" + g.id, n); AppState.toast(if (n.isBlank()) "NAME RESET" else "RENAMED") } }
-                7 -> { AppState.menuGame = null; Sfx.play(Sfx.S.SELECT); Scraper.scrapeOne(g) }
-                8 -> { AppState.menuGame = null; Store.hide(g.id); Sfx.play(Sfx.S.BACK); AppState.toast("HIDDEN · UNHIDE IN SETTINGS") }
+                6 -> {
+                    val on = Store.togglePin("game:" + g.id)
+                    Sfx.play(Sfx.S.FAVE)
+                    AppState.toast(if (on) "ADDED TO HOME" else "REMOVED FROM HOME")
+                }
+                7 -> { AppState.menuGame = null; AppState.prompt("RENAME GAME", g.title) { n -> Store.setName("game:" + g.id, n); AppState.toast(if (n.isBlank()) "NAME RESET" else "RENAMED") } }
+                8 -> { AppState.menuGame = null; Sfx.play(Sfx.S.SELECT); Scraper.scrapeOne(g) }
+                9 -> { AppState.menuGame = null; Store.hide(g.id); Sfx.play(Sfx.S.BACK); AppState.toast("HIDDEN · UNHIDE IN SETTINGS") }
                 else -> { AppState.menuGame = null; Sfx.play(Sfx.S.BACK) }
             }
             Act.B, Act.X -> { AppState.menuGame = null; Sfx.play(Sfx.S.BACK) }
@@ -144,8 +149,9 @@ object GameMenu {
                         Triple(G.STAR, if (fav) "REMOVE FAVORITE" else "ADD TO FAVORITES", ""),
                         Triple(G.CART, "EMULATOR", (emu?.name ?: "NONE") + if (installed) "" else " · MISSING"),
                         Triple(G.STAR, "CHOOSE ART, VIDEO & JINGLE (IIDB)", ""),
-                        Triple(G.FOLDER, "ART FROM FILES…", ""),
+                        Triple(G.FOLDER, if (g.system == AppGames.SYSTEM) "ART & IMAGES…" else "ART FROM FILES…", ""),
                         Triple(G.FOLDER, "FOLDERS…", ""),
+                        Triple(G.GRID, if (Store.isPinned("game:" + g.id)) "REMOVE FROM HOME" else "ADD TO HOME", ""),
                         Triple(G.SEARCH, "RENAME", ""),
                         Triple(G.SEARCH, if (Scraper.supported(g)) "SCRAPE ART ONLINE" else "NO ONLINE ART FOR THIS SYSTEM", ""),
                         Triple(G.SPARKLE, "HIDE GAME", ""),
@@ -177,7 +183,7 @@ object GameMenu {
 // X on an app: options
 // ======================================================================
 object AppMenu {
-    private const val ROWS = 12
+    private const val ROWS = 10
 
     fun open(app: AppEntry) {
         AppState.appMenu = app
@@ -207,21 +213,15 @@ object AppMenu {
                     else { Sfx.play(Sfx.S.FAVE); AppState.toast(if (Store.inDock(app.id)) "ADDED TO DOCK" else "REMOVED FROM DOCK") }
                 }
                 3 -> { close(); FolderPicker.open("app:" + app.id) }
-                10 -> {
+                8 -> {
                     val on = Store.toggleGameApp(app.id)
                     Sfx.play(Sfx.S.FAVE)
                     AppState.toast(if (on) "NOW A GAME · FIND IT IN ANDROID GAMES" else "BACK TO BEING AN APP")
                 }
                 4 -> { close(); AppState.prompt("RENAME APP", app.displayName) { n -> Store.setName("app:" + app.id, n); AppState.toast(if (n.isBlank()) "NAME RESET" else "RENAMED") } }
-                5 -> { close(); AppState.pickIcon(app) }
-                6 -> { close(); AppState.pickTileArt("app:" + app.id, hideIcon = true) }
+                5 -> { close(); FileArt.openApp(app) }
+                6 -> { close(); AppsRepo.openInfo(App.instance, app) }
                 7 -> {
-                    Store.setAppIcon(app.id, null)
-                    Folders.setStyle("app:" + app.id) { it.copy(art = "", showIcon = true) }
-                    Sfx.play(Sfx.S.TOGGLE); AppState.toast("ICON & IMAGE RESET")
-                }
-                8 -> { close(); AppsRepo.openInfo(App.instance, app) }
-                9 -> {
                     close()
                     Store.hide("app:" + app.id)
                     if (Store.isPinned(app.id)) Store.togglePin(app.id)
@@ -255,9 +255,7 @@ object AppMenu {
                         G.GRID to if (Store.inDock(app.id)) "REMOVE FROM DOCK" else "ADD TO DOCK",
                         G.FOLDER to "FOLDERS…",
                         G.SEARCH to "RENAME",
-                        G.FOLDER to "CHANGE ICON FROM FILE",
-                        G.SPARKLE to "FULL IMAGE FROM FILE",
-                        G.DISC to "RESET ICON & IMAGE",
+                        G.SPARKLE to if (app.id in Store.gameApps) "ART & IMAGES…" else "ICON & FULL IMAGE…",
                         G.GEAR to "APP INFO",
                         G.SPARKLE to "HIDE APP",
                         G.PAD to if (app.id in Store.gameApps) "TREAT AS AN APP" else "TREAT AS A GAME",

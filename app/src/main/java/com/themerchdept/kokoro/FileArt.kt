@@ -29,7 +29,13 @@ import java.io.File
 object FileArt {
     var game by mutableStateOf<Game?>(null)
         private set
+    /** Set when the menu is for an Android app (adds icon / full-image controls). */
+    var app by mutableStateOf<AppEntry?>(null)
+        private set
     var idx by mutableIntStateOf(0)
+
+    /** One row of the menu: [state] is shown on the right, A runs [press], X runs [clear]. */
+    private class FRow(val label: String, val state: () -> String, val press: () -> Unit, val clear: (() -> Unit)? = null)
 
     private class Slot(val label: String, val t: Scraper.T, val mimes: Array<String>, val find: (Game) -> File?)
 
@@ -44,10 +50,38 @@ object FileArt {
         Slot("JINGLE", Scraper.T.JINGLE, arrayOf("audio/*")) { Extras.jingle(it) },
     )
 
-    val isOpen get() = game != null
+    val isOpen get() = game != null || app != null
 
-    fun open(g: Game) { game = g; idx = 0; Sfx.play(Sfx.S.SELECT) }
-    fun close() { game = null; Sfx.play(Sfx.S.BACK) }
+    fun open(g: Game) { game = g; app = AppGames.appOf(g); idx = 0; Sfx.play(Sfx.S.SELECT) }
+
+    /** Images for an app: game slots too if it's treated as a game. */
+    fun openApp(a: AppEntry) { app = a; game = if (a.id in Store.gameApps) AppGames.gameFor(a) else null; idx = 0; Sfx.play(Sfx.S.SELECT) }
+
+    fun close() { game = null; app = null; Sfx.play(Sfx.S.BACK) }
+
+    private fun rows(have: Set<Int>): List<FRow> {
+        val out = ArrayList<FRow>()
+        val a = app
+        if (a != null) {
+            val key = "app:" + a.id
+            val st = Folders.style(key)
+            out += FRow("APP ICON", { if (a.id in Store.appIcons) "CUSTOM" else "ANDROID" }, { AppState.pickIcon(a) }) {
+                Store.setAppIcon(a.id, null); AppState.toast("ICON RESET")
+            }
+            out += FRow("FULL IMAGE", { if (st.art.isNotEmpty()) "SET" else "—" }, { AppState.pickTileArt(key, hideIcon = true) }) {
+                Folders.setStyle(key) { it.copy(art = "", showIcon = true) }; AppState.toast("FULL IMAGE REMOVED")
+            }
+            out += FRow("SHOW FULL IMAGE", { if (st.artOn) "ON" else "OFF" }, {
+                if (st.art.isEmpty()) AppState.error("PICK A FULL IMAGE FIRST") else { Folders.setStyle(key) { it.copy(artOn = !it.artOn) }; Sfx.play(Sfx.S.TOGGLE) }
+            })
+            out += FRow("ICON ON TOP OF IMAGE", { if (st.showIcon) "ON" else "OFF" }, { Folders.setStyle(key) { it.copy(showIcon = !it.showIcon) }; Sfx.play(Sfx.S.TOGGLE) })
+        }
+        val g = game
+        if (g != null) slots.forEachIndexed { i, sl ->
+            out += FRow(sl.label, { if (i in have) "SET" else "—" }, { pick(g, sl) }) { remove(g, sl) }
+        }
+        return out
+    }
 
     private fun ext(mime: String, fallback: String): String = when {
         "png" in mime -> "png"; "jpeg" in mime || "jpg" in mime -> "jpg"; "webp" in mime -> "webp"; "gif" in mime -> "gif"
@@ -73,13 +107,16 @@ object FileArt {
         if (f.delete()) { Art.clear(); Sfx.play(Sfx.S.BACK); AppState.toast("${s.label} REMOVED") }
     }
 
+    private var lastHave: Set<Int> = emptySet()
+
     fun onAct(a: Act) {
-        val g = game ?: return
+        if (!isOpen) return
+        val r = rows(lastHave)
         when (a) {
             Act.UP -> if (idx > 0) { idx--; Sfx.play(Sfx.S.NAV) }
-            Act.DOWN -> if (idx < slots.size) { idx++; Sfx.play(Sfx.S.NAV) }
-            Act.A -> if (idx == slots.size) close() else pick(g, slots[idx])
-            Act.X -> slots.getOrNull(idx)?.let { remove(g, it) }
+            Act.DOWN -> if (idx < r.size) { idx++; Sfx.play(Sfx.S.NAV) }
+            Act.A -> if (idx >= r.size) close() else r[idx].press()
+            Act.X -> r.getOrNull(idx)?.clear?.invoke()
             Act.B -> close()
             else -> {}
         }
@@ -88,32 +125,39 @@ object FileArt {
     @Composable
     fun View() {
         val pal = LocalPal.current
-        val g = game ?: return
-        // which slots are filled (re-checked whenever art changes)
-        val have = produceState(emptySet<Int>(), g.id, Art.version) {
-            value = withContext(Dispatchers.IO) { slots.indices.filter { slots[it].find(g) != null }.toSet() }
+        if (!isOpen) return
+        val g = game
+        // which game slots are filled (re-checked whenever art changes)
+        val have = produceState(emptySet<Int>(), g?.id, Art.version) {
+            value = if (g == null) emptySet() else withContext(Dispatchers.IO) { slots.indices.filter { slots[it].find(g) != null }.toSet() }
         }.value
+        lastHave = have
+        val r = rows(have)
+        val title = g?.title ?: app?.displayName ?: ""
         Box(Modifier.fillMaxSize()) {
             Dim()
-            Panel(Modifier.align(Alignment.Center).width(360.u), fill = pal.surf, cut = 16f, stroke = 2.4f, shadow = 7f) {
-                Column(Modifier.padding(16.u), verticalArrangement = Arrangement.spacedBy(5.u)) {
+            Panel(Modifier.align(Alignment.Center).width(380.u), fill = pal.surf, cut = 16f, stroke = 2.4f, shadow = 7f) {
+                Column(Modifier.padding(14.u), verticalArrangement = Arrangement.spacedBy(4.u)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Chip("ART FROM FILES", pal.acc, 11f, head = true)
+                        Chip(if (g != null) "ART & IMAGES" else "APP IMAGES", pal.acc, 11f, head = true)
                         Spacer(Modifier.width(8.u))
-                        Tx(g.title.uppercase(), 11f, maxLines = 1, modifier = Modifier.weight(1f))
+                        Tx(title.uppercase(), 11f, maxLines = 1, modifier = Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(2.u))
-                    (slots.map { it.label } + "DONE").forEachIndexed { i, label ->
+                    val all = r.map { it.label to it.state() } + ("DONE" to "")
+                    val start = (idx - 9).coerceAtLeast(0)
+                    all.withIndex().drop(start).take(11).forEach { (i, row) ->
                         val sel = i == idx
-                        ListRow(sel, Modifier.tap("fa$i") { idx = i; onAct(Act.A) }, height = 28f) { fg ->
-                            Glyph(if (i == slots.size) G.HEART else if (i in have) G.STAR else G.PLUS, if (sel) pal.surf else pal.soft, Modifier.size(16.u), shadow = false)
+                        ListRow(sel, Modifier.tap("fa$i") { idx = i; onAct(Act.A) }, height = 26f) { fg ->
+                            val v = row.second
+                            Glyph(if (i == r.size) G.HEART else if (v == "SET" || v == "ON" || v == "CUSTOM") G.STAR else G.PLUS, if (sel) pal.surf else pal.soft, Modifier.size(15.u), shadow = false)
                             Spacer(Modifier.width(10.u))
-                            Tx(label, 12f, fg, spacing = 1f, modifier = Modifier.weight(1f))
-                            if (i < slots.size) Tx(if (i in have) "SET" else "—", 10f, fg, head = true)
+                            Tx(row.first, 11.5f, fg, spacing = 1f, modifier = Modifier.weight(1f))
+                            if (v.isNotEmpty()) Tx(v, 10f, fg, head = true)
                         }
                     }
                     Spacer(Modifier.height(2.u))
-                    Row { Hint("A", "PICK FILE"); Spacer(Modifier.width(12.u)); Hint("X", "REMOVE") }
+                    Row { Hint("A", "PICK / TOGGLE"); Spacer(Modifier.width(12.u)); Hint("X", "REMOVE") }
                 }
             }
         }

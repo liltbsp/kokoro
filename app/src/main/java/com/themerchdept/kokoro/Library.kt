@@ -50,6 +50,10 @@ object AppGames {
         Game("$SYSTEM/$id", SYSTEM, dir().absolutePath, "app:$id", app.pkg, app.label)
     }
 
+    /** The library's Game for [app] (built on the spot if the index hasn't caught up yet). */
+    fun gameFor(app: AppEntry): Game = Library.index.byId["$SYSTEM/${app.id}"]
+        ?: Game("$SYSTEM/${app.id}", SYSTEM, dir().absolutePath, "app:${app.id}", app.pkg, app.label)
+
     fun appOf(g: Game): AppEntry? = if (g.system == SYSTEM) AppsRepo.byId(g.path.removePrefix("app:")) else null
 
     fun launch(ctx: Context, g: Game, displayId: Int?): String? {
@@ -295,7 +299,7 @@ object Art {
         val f = find(game, kind) ?: return@withContext (
             // an Android game with no art yet still shows its app icon as cover/grid icon
             if (kind == Kind.COVER || kind == Kind.ICON || kind == Kind.HERO) AppGames.appOf(game)?.let { app ->
-                Folders.style("app:" + app.id).art.takeIf { it.isNotEmpty() && File(it).isFile }?.let { path ->
+                Folders.style("app:" + app.id).activeArt.takeIf { it.isNotEmpty() && File(it).isFile }?.let { path ->
                     runCatching { BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap() }.getOrNull()
                 } ?: if (kind == Kind.HERO) null else AppsRepo.icon(app)
             } else null

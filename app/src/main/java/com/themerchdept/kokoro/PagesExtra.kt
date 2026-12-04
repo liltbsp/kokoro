@@ -118,7 +118,7 @@ object AppsPage {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 val st = Folders.style("app:" + app.id)
                 Panel(Modifier.size(300.u).tap("app") { AppState.launchApp(app) }, fill = pal.surf, cut = 26f, stroke = 3f, shadow = 10f, contentAlignment = Alignment.Center) {
-                    val full = st.art.isNotEmpty() && java.io.File(st.art).isFile
+                    val full = st.activeArt.isNotEmpty() && java.io.File(st.activeArt).isFile
                     if (full) Box(Modifier.matchParentSize().bevelled(26f)) { TileArt(st) }
                     if (!full || st.showIcon) AppsRepo.icon(app)?.let { Image(it, null, Modifier.size(if (full) 110.u else 190.u)) } ?: Glyph(G.GRID, pal.soft, Modifier.size(160.u))
                 }

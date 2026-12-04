@@ -94,10 +94,19 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
 
 ---
 
+## What's new in 0.7.6
+- **Treat-as-game apps launch like games** from anywhere (Apps, Home, dock, folders): loading screen, play time and Now Playing.
+- **One menu for all images**:
+  - X on an app → ICON & FULL IMAGE… (or ART & IMAGES… for apps treated as games).
+  - It holds the app icon, full image, a SHOW FULL IMAGE on/off switch, and whether the icon sits on top of the image.
+  - For game-apps it also has every game slot: box art, grid icon, hero, logo, screenshot, GIF, video and jingle.
+- **Pin games to Home**: X on any game (in a folder, system list or collection) → ADD TO HOME. The game's icon art fills the tile, and the top screen shows its full showcase.
+
 ## What's new in 0.7.5
 - **ART FROM FILES** (X on any game, including Android games): one menu with every art slot (box art, grid icon, hero background, logo, screenshot, GIF, gameplay video, jingle). A picks a file and X removes it. These are the same slots iiDB fills, so Android games can have the full set without iiDB.
 - **Full images for apps**: X on any app → FULL IMAGE FROM FILE. The picture fills the whole tile in Apps, on Home, in the dock and in folders, and the app showcase, instead of the small icon. Android games use it as their cover and background until they have real art. RESET ICON & IMAGE undoes it.
 - **Notifications drawer**: swipe in from the right edge of the bottom screen (or tap the bell) to open it, and drag it back to the right to close it. Swipe any notification sideways to clear it.
+- **Tile art is clipped to the tile shape**: custom art on Home tiles, apps and folders sits inside the tile's own shape (chamfer, rounded, circle, squircle or hexagon) with an even bevel, instead of spilling out as a rectangle. GIFs are clipped the same way.
 - **Even bevels**: pictures inside panels now follow the exact shape of the black border, with a slightly thicker, even gap all the way round (the big showcase art, game covers, the video panel, art-grid tiles, and custom tile art).
 
 ## What's new in 0.7.4

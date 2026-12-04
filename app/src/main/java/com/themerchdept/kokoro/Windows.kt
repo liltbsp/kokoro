@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -88,6 +89,8 @@ fun GridWindow() {
                 Spacer(Modifier.height(8.u))
                 HintBar()
             }
+            // pull in from the right edge = notifications drawer
+            Box(Modifier.align(Alignment.CenterEnd).width(22.u).fillMaxHeight().notifEdge())
             if (AppState.quick) QuickMenu.View()
             AppState.menuGame?.let { GameMenu.View(it) }
             AppState.appMenu?.let { AppMenu.View(it) }
@@ -211,16 +214,8 @@ private fun hintsFor(p: Page): List<Pair<String, String>> = when (p) {
 @Composable
 fun StatusBar() {
     val pal = LocalPal.current
-    var pull by remember { mutableStateOf(0f) }
     Row(
-        Modifier.fillMaxWidth().height(26.u).pointerInput(Unit) {
-            // pull down on the status bar = notification centre, like a phone
-            detectVerticalDragGestures(
-                onDragStart = { pull = 0f },
-                onDragEnd = { if (pull > 40f) Notifs.toggle() },
-                onVerticalDrag = { _: androidx.compose.ui.input.pointer.PointerInputChange, d: Float -> pull += d },
-            )
-        },
+        Modifier.fillMaxWidth().height(26.u),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Chip("KOKORO", pal.acc, 10f, head = true)
@@ -466,9 +461,24 @@ private fun BoxScope.NowPlayingMinimal(g: Game) {
 /** The game the showcase is about right now (for wallpaper and jingles). */
 @Composable
 private fun currentGame(): Game? = when (val p = AppState.page) {
+    Page.Home -> HomePage.tiles().getOrNull(AppState.cursor("home"))?.game
     is Page.Games -> GamesPage.selected(p)
     is Page.Folder -> FolderPage.selectedGame(p)
     else -> null
+}
+
+/** Swiping left from the screen's right edge opens the notifications drawer. */
+fun Modifier.notifEdge(): Modifier = this.pointerInput(Unit) {
+    var dx = 0f
+    var fired = false
+    detectDragGestures(
+        onDragStart = { dx = 0f; fired = false },
+        onDrag = { change, amount ->
+            change.consume()
+            dx += amount.x
+            if (!fired && dx < -44.dp.toPx()) { fired = true; if (!Notifs.open) Notifs.toggle() }
+        },
+    )
 }
 
 /** Live finger offset for the bottom-screen page (pages follow your finger while you swipe). */

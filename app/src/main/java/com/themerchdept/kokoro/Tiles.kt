@@ -261,7 +261,7 @@ fun innerTileShape(key: String, cut: Float, inset: Float = 4f): androidx.compose
 /** Custom tile art (folders, systems, apps' full images) sitting inside the tile with an even bevel. */
 @Composable
 fun BoxScope.TileArtInset(key: String, style: TileStyle, cut: Float, inset: Float = 4f): Boolean {
-    if (style.art.isEmpty() || !java.io.File(style.art).isFile) return false
+    if (style.activeArt.isEmpty() || !java.io.File(style.activeArt).isFile) return false
     Box(Modifier.matchParentSize().padding(inset.u).clip(innerTileShape(key, cut, inset))) { TileArt(style) }
     return true
 }

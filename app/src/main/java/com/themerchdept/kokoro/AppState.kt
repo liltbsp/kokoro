@@ -237,6 +237,8 @@ object AppState {
     }
 
     fun launchApp(app: AppEntry) {
+        // apps you treat as games launch like games: loading screen, play time, Now Playing
+        if (app.id in Store.gameApps) { launchGame(AppGames.gameFor(app)); return }
         val ctx = activityRef?.get() ?: App.instance
         Sfx.play(Sfx.S.SELECT)
         AppsRepo.launch(ctx, app, null)?.let { error(it) }
