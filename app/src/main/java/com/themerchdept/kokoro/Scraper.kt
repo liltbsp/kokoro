@@ -219,17 +219,35 @@ object Scraper {
     private val parentCache = HashMap<String, Int>()
 
     /** The game's name from its file, so renaming a game never breaks scraping. */
-    private fun realTitle(g: Game) = AppGames.appOf(g)?.label ?: Library.cleanTitle(g.base)
+    /** The name from the file (or Android's app name). */
+    private fun fileTitle(g: Game) = AppGames.appOf(g)?.label ?: Library.cleanTitle(g.base)
 
-    /** Search names to try: the clean title, then without its subtitle, then with roman numerals/"and" normalised. */
+    /** Lets a renamed game be tried again by the automatic scraper. */
+    fun forgetMiss(gameId: String) {
+        runCatching {
+            val f = File(Backup.dir(), "scrape-misses-v2.txt")
+            if (f.isFile) f.writeText(f.readLines().filter { it != gameId }.joinToString("\n", postfix = "\n"))
+        }
+    }
+
+    /** Your custom name for the game, if you renamed it. */
+    private fun customTitle(g: Game): String? =
+        (Store.names["game:" + g.id] ?: AppGames.appOf(g)?.let { Store.names["app:" + it.id] })?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** What we search iiDB with: your name if you renamed the game, otherwise the file's. */
+    private fun realTitle(g: Game) = customTitle(g) ?: fileTitle(g)
+
+    /** Search names to try: your name first (if renamed), then the file's name, each with a few variations. */
     private fun queries(g: Game): List<String> {
-        val t = realTitle(g).replace(Regex("\\s+"), " ").trim()
         val out = LinkedHashSet<String>()
-        out += t
-        if (t.endsWith(", The")) out += "The " + t.removeSuffix(", The")
-        t.split(" - ", ": ").firstOrNull()?.trim()?.takeIf { it.length >= 3 }?.let { out += it }
-        out += t.replace(" - ", ": ")
-        out += t.replace("&", "and")
+        for (raw in listOfNotNull(customTitle(g), fileTitle(g))) {
+            val t = raw.replace(Regex("\\s+"), " ").trim()
+            out += t
+            if (t.endsWith(", The")) out += "The " + t.removeSuffix(", The")
+            t.split(" - ", ": ").firstOrNull()?.trim()?.takeIf { it.length >= 3 }?.let { out += it }
+            out += t.replace(" - ", ": ")
+            out += t.replace("&", "and")
+        }
         return out.toList()
     }
 
@@ -253,7 +271,8 @@ object Scraper {
      * a hit on the right platform), then falls back to the resolver.
      */
     internal fun iidbParent(g: Game): Int? {
-        parentCache[g.id]?.let { return it }
+        val cacheKey = g.id + "|" + realTitle(g)
+        parentCache[cacheKey]?.let { return it }
         val words = platformWords(g)
         val want = norm(realTitle(g))
         for (q in queries(g)) {
@@ -275,7 +294,7 @@ object Scraper {
                 score -= i // keep iiDB's own ranking as a tie-breaker
                 if (score > bestScore) { bestScore = score; best = id }
             }
-            if (best != null) { parentCache[g.id] = best; return best }
+            if (best != null) { parentCache[cacheKey] = best; return best }
         }
         // fallback: the resolver
         val body = JSONObject().put("title", realTitle(g)).put("title_match", "fuzzy").put("artwork", "none")
@@ -288,7 +307,7 @@ object Scraper {
             else -> null
         }
         if (id == null) log("NO MATCH for '${g.title}' (${g.system})")
-        return id?.also { parentCache[g.id] = it }
+        return id?.also { parentCache[cacheKey] = it }
     }
 
     private fun isAudio(o: JSONObject): Boolean {
@@ -436,7 +455,7 @@ object Scraper {
                 .append(" · ").append(it.optInt("asset_count")).append(" assets").append('\n')
         }
         if (g != null) {
-            parentCache.remove(g.id)
+            parentCache.clear()
             val pid = iidbParent(g)
             out.append("PICKED: ").append(pid ?: "NONE").append('\n')
             if (pid != null) {
@@ -580,10 +599,10 @@ object Scraper {
             get(url(sys, t, direct))?.let { return it }
         }
         // Fuzzy: match by normalised title against the server's file list.
-        val key = norm(g.base)
+        val keys = listOfNotNull(norm(g.base), customTitle(g)?.let { norm(it) }).distinct()
         val region = Regex("""\((USA|Europe|Japan|World|[^)]*)\)""").find(g.base)?.groupValues?.get(1)
         for (sys in systems) {
-            val names = listing(sys, t)[key] ?: continue
+            val names = keys.firstNotNullOfOrNull { listing(sys, t)[it] } ?: continue
             val pick = names.firstOrNull { region != null && it.contains("($region") }
                 ?: names.firstOrNull { it.contains("(USA") }
                 ?: names.firstOrNull { it.contains("(World") }
