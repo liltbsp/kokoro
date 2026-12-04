@@ -325,7 +325,7 @@ object ConfigPage {
         "CONTROLS" to listOf("BUTTON LAYOUT", "SWAP SCREENS", "HAPTICS", "UI SOUNDS"),
         "MUSIC" to listOf("LAUNCHER MUSIC", "MUSIC FOLDER", "SHUFFLE", "MUSIC VOLUME", "MUSIC DURING GAMES", "RESCAN MUSIC", "OPEN MUSIC PLAYER"),
         "KEYBOARD" to listOf("KOKOBOARD", "KEYBOARD SHORTCUT", "TRACKPAD CLICKS", "TRACKPAD SPEED", "CURSOR", "CURSOR FROM FILE"),
-        "SYSTEM" to listOf("KOKOMANAGER", "OPEN KOKOMANAGER", "AUTO GAME PROFILES", "SET AS HOME SCREEN", "NOTIFICATIONS", "NOTIFICATION POP-UPS", "EDGE SWIPE", "FILE ACCESS", "SYSTEM SETTINGS", "BACKUP", "ABOUT"),
+        "SYSTEM" to listOf("KOKOMANAGER", "OPEN KOKOMANAGER", "AUTO GAME PROFILES", "SET AS HOME SCREEN", "RESTART KOKORO", "NOTIFICATIONS", "NOTIFICATION POP-UPS", "EDGE SWIPE", "FILE ACCESS", "SYSTEM SETTINGS", "BACKUP", "ABOUT"),
     )
     private var tab by androidx.compose.runtime.mutableIntStateOf(0)
     private fun key() = "config:" + tab
@@ -502,6 +502,8 @@ object ConfigPage {
                 { if (Thor.helper) "HELPER OK" else "NO HELPER" }, press = { KokoManager.show() }),
             Opt("AUTO GAME PROFILES", "Save a performance + fan setting per game in KOKOMANAGER; it switches when the game starts and goes back when you return.",
                 { if (Store.settings.gameProfiles) "ON · ${Thor.profiles.size} SAVED" else "OFF" }, change = { Store.update { it.copy(gameProfiles = !it.gameProfiles) } }),
+            Opt("RESTART KOKORO", "Closes KOKORO completely and opens it again. Handy after changing permissions or if something gets stuck.", { "" },
+                press = { AppState.restart() }),
             Opt("SYSTEM SETTINGS", "Open the Thor's real Android settings.", { "" },
                 press = { AppState.openSystemSettings() }),
             Opt("SET AS HOME SCREEN", "Make Kokoro the home app. Required so the home button — and the bottom screen — never fall back to Quickstep.",
