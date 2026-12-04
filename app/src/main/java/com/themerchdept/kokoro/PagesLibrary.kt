@@ -660,7 +660,11 @@ object GamesPage {
                     }
                     Spacer(Modifier.height(12.u))
                     Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.u)) {
+                        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.u)) {
+                            // the game's logo floats in the space between the cover and the video
+                            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 4.u, vertical = 6.u), contentAlignment = Alignment.Center) {
+                                rememberArt(g, Art.Kind.LOGO)?.let { FloatingLogo(it, Modifier.fillMaxSize()) }
+                            }
                             Chip(if (isApp) "ANDROID GAME" else (emu?.name ?: "NO EMULATOR") + (if (emu?.mode == LaunchMode.RETROARCH) " · ${sys?.core?.uppercase() ?: ""}" else ""), if (installed) pal.surf else pal.ink, 9f)
                             if (!installed) Tx("NOT INSTALLED · X TO CHANGE", 8f, pal.acc, spacing = 1f)
                             Panel(Modifier.tap("play") { AppState.launchGame(g) }, fill = pal.acc, stroke = 2.6f, shadow = 7f, shape = Pill) {
