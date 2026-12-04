@@ -94,6 +94,15 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
 
 ---
 
+## What's new in 0.7.3
+- **Settings in tabs**: LOOK, GAMES, ART, CONTROLS, KOKOBOARD and SYSTEM. Flip between them with L2/R2, a sideways swipe, or by tapping a tab.
+- **TREAT AS A GAME**: X on any app → TREAT AS A GAME. It moves into an ANDROID GAMES system folder and gets everything a game gets:
+  - play time, Recent and Most Played, badges;
+  - favorites, folders and smart folders, renaming;
+  - iiDB art (box art, icon, hero, logo, GIFs, video, jingles) plus covers, screenshots and GIFs from files;
+  - the launch animation and Now Playing.
+  Its art is stored in Kokoro/android. To undo, X on the app → TREAT AS AN APP.
+
 ## What's new in 0.7.2
 - **Rename anything**: games (X → RENAME), apps (X → RENAME, also changes them on Home and the dock), and every home tile, folder and system folder (X on the tile → RENAME). Leave the name empty to go back to the original. Renamed games still scrape art under their real name.
 - **WITCHING HOUR**: a black and orange Halloween theme. It's dark mode, with pumpkin-orange accents and bone-white text.

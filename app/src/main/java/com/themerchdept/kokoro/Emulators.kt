@@ -70,7 +70,7 @@ object Emulators {
 
     /** The profile id currently chosen for [sys]. */
     fun chosenFor(sys: GameSystem): String =
-        Store.settings.emuFor[sys.id]?.takeIf { it in sys.emus } ?: sys.emus.first()
+        Store.settings.emuFor[sys.id]?.takeIf { it in sys.emus } ?: sys.emus.firstOrNull() ?: ""
 
     private fun provider(ctx: Context, f: File): Uri =
         FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
@@ -80,6 +80,7 @@ object Emulators {
      * [displayId] picks the screen the emulator opens on (null = let Android decide).
      */
     fun launch(ctx: Context, game: Game, displayId: Int?): String? {
+        if (game.system == AppGames.SYSTEM) return AppGames.launch(ctx, game, displayId)
         val sys = Systems.byId(game.system) ?: return "UNKNOWN SYSTEM"
         val prof = byId(chosenFor(sys)) ?: return "NO EMULATOR SET"
         val pkg = installedPackage(ctx, prof) ?: return "${prof.name} IS NOT INSTALLED"

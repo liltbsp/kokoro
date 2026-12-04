@@ -474,6 +474,8 @@ fun Modifier.gridSwipe(): Modifier = composed {
                 val trip = 72.dp.toPx()
                 when {
                     edgeBack && axis == 1 && total.x > 64.dp.toPx() -> { fired = true; AppState.act(Act.B) }
+                    // settings: sideways swipes flip tabs
+                    AppState.page == Page.Config && axis == 1 && kotlin.math.abs(total.x) > trip -> { fired = true; ConfigPage.swipe(total.x < 0); scope.launch { SwipeFx.dx.snapTo(0f) } }
                     !paged() -> {}
                     axis == 1 && total.x < -trip -> fire(true)
                     axis == 1 && total.x > trip -> fire(false)

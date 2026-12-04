@@ -129,7 +129,7 @@ object GameMenu {
         val pal = LocalPal.current
         val sys = Systems.byId(g.system)
         val emu = sys?.let { Emulators.byId(Emulators.chosenFor(it)) }
-        val installed = emu?.let { Emulators.installedPackage(App.instance, it) != null } ?: false
+        val installed = g.system == AppGames.SYSTEM || (emu?.let { Emulators.installedPackage(App.instance, it) != null } ?: false)
         Box(Modifier.fillMaxSize()) {
             Dim()
             Panel(Modifier.align(Alignment.Center).width(340.u), fill = pal.surf, cut = 16f, stroke = 2.4f, shadow = 7f) {
@@ -181,7 +181,7 @@ object GameMenu {
 // X on an app: options
 // ======================================================================
 object AppMenu {
-    private const val ROWS = 10
+    private const val ROWS = 11
 
     fun open(app: AppEntry) {
         AppState.appMenu = app
@@ -211,6 +211,11 @@ object AppMenu {
                     else { Sfx.play(Sfx.S.FAVE); AppState.toast(if (Store.inDock(app.id)) "ADDED TO DOCK" else "REMOVED FROM DOCK") }
                 }
                 3 -> { close(); FolderPicker.open("app:" + app.id) }
+                9 -> {
+                    val on = Store.toggleGameApp(app.id)
+                    Sfx.play(Sfx.S.FAVE)
+                    AppState.toast(if (on) "NOW A GAME · FIND IT IN ANDROID GAMES" else "BACK TO BEING AN APP")
+                }
                 4 -> { close(); AppState.prompt("RENAME APP", app.displayName) { n -> Store.setName("app:" + app.id, n); AppState.toast(if (n.isBlank()) "NAME RESET" else "RENAMED") } }
                 5 -> { close(); AppState.pickIcon(app) }
                 6 -> { Store.setAppIcon(app.id, null); Sfx.play(Sfx.S.TOGGLE); AppState.toast("ICON RESET") }
@@ -253,6 +258,7 @@ object AppMenu {
                         G.DISC to "RESET ICON",
                         G.GEAR to "APP INFO",
                         G.SPARKLE to "HIDE APP",
+                        G.PAD to if (app.id in Store.gameApps) "TREAT AS AN APP" else "TREAT AS A GAME",
                         G.HEART to "CLOSE",
                     )
                     rows.forEachIndexed { i, (gl, label) ->

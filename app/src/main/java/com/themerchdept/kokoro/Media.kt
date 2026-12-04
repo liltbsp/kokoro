@@ -49,6 +49,7 @@ object AppsRepo {
                 .sortedBy { it.label.lowercase() }
         }
         apps = list
+        if (Store.gameApps.isNotEmpty()) Library.renamed()
     }
 
     private val iconCache = HashMap<String, ImageBitmap?>()

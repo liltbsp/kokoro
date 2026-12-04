@@ -302,7 +302,33 @@ object ConfigPage {
         val press: (() -> Unit)? = null,
     )
 
-    private val rows: List<Opt> by lazy {
+    /** Settings are grouped into tabs; L2/R2 or a sideways swipe flips between them. */
+    private val tabs = listOf(
+        "LOOK" to listOf("THEME", "TILE SHAPE", "ICONS PER PAGE", "FOLDER VIEW", "GAME WALLPAPER", "AMBIENT MOTION", "LOADING SCREEN", "LAUNCH SPEED", "BOOT ANIMATION"),
+        "GAMES" to listOf("GAMES OPEN ON", "EMULATORS", "ROM FOLDER", "RESCAN LIBRARY", "GAME JINGLES", "HIDDEN ITEMS"),
+        "ART" to listOf("IIDB API KEY", "IIDB CHECK", "AUTO ART FOR NEW GAMES", "SCRAPE MISSING ART", "REDO COVERS (NO BANNERS)"),
+        "CONTROLS" to listOf("BUTTON LAYOUT", "SWAP SCREENS", "HAPTICS", "UI SOUNDS", "LAUNCHER MUSIC"),
+        "KOKOBOARD" to listOf("KOKOBOARD", "KEYBOARD SHORTCUT", "TRACKPAD CLICKS", "TRACKPAD SPEED", "CURSOR", "CURSOR FROM FILE"),
+        "SYSTEM" to listOf("SET AS HOME SCREEN", "NOTIFICATIONS", "NOTIFICATION POP-UPS", "FILE ACCESS", "SYSTEM SETTINGS", "BACKUP", "ABOUT"),
+    )
+    private var tab by androidx.compose.runtime.mutableIntStateOf(0)
+    private fun key() = "config:" + tab
+
+    /** The rows on the current tab (anything not listed lands on SYSTEM so nothing is ever lost). */
+    private fun shown(t: Int = tab): List<Opt> {
+        val placed = tabs.flatMap { it.second }.toSet()
+        val want = tabs[t].second
+        val list = want.mapNotNull { l -> allRows.firstOrNull { it.label == l } }
+        return if (tabs[t].first == "SYSTEM") list + allRows.filter { it.label !in placed } else list
+    }
+
+    private fun flip(d: Int) {
+        tab = (tab + d).mod(tabs.size)
+        Sfx.play(Sfx.S.TOGGLE)
+        Haptics.tick()
+    }
+
+    private val allRows: List<Opt> by lazy {
         listOf(
             Opt("THEME", "Every colour theme from the Flat Y2K kit. Changes both screens instantly.",
                 { AppState.palette.theme }, change = { d ->
@@ -435,8 +461,11 @@ object ConfigPage {
     }
 
     fun onAct(a: Act): Boolean {
-        if (AppState.move("config", rows.size, 1, a, 11)) return true
-        val r = rows[AppState.cursor("config").coerceIn(0, rows.lastIndex)]
+        if (a == Act.L2) { flip(-1); return true }
+        if (a == Act.R2) { flip(1); return true }
+        val rows = shown()
+        if (AppState.move(key(), rows.size, 1, a, 11)) return true
+        val r = rows.getOrNull(AppState.cursor(key()).coerceIn(0, rows.lastIndex)) ?: return false
         return when (a) {
             Act.LEFT -> { r.change?.let { it(-1); Sfx.play(Sfx.S.TOGGLE) }; true }
             Act.RIGHT -> { r.change?.let { it(1); Sfx.play(Sfx.S.TOGGLE) }; true }
@@ -451,31 +480,43 @@ object ConfigPage {
         }
     }
 
+    /** Sideways swipe on the settings list flips tabs. */
+    fun swipe(next: Boolean) = flip(if (next) 1 else -1)
+
     @Composable
     fun Grid() {
-        val idx = AppState.cursor("config").coerceIn(0, rows.lastIndex)
-        val per = 11
-        val page = idx / per
+        val pal = LocalPal.current
+        val rows = shown()
+        val idx = AppState.cursor(key()).coerceIn(0, (rows.size - 1).coerceAtLeast(0))
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.u)) {
-            for (r in 0 until per) {
-                val i = page * per + r
-                val opt = rows.getOrNull(i)
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (opt != null) ListRow(i == idx, Modifier.tap(i) { AppState.setCursor("config", i); onAct(Act.A) }, height = 30f) { fg ->
-                        Tx(opt.label, 12f, fg, spacing = 1f, modifier = Modifier.weight(1f))
-                        val v = opt.value()
-                        if (opt.change != null) {
-                            Arrow(true, 8f, fg); Spacer(Modifier.width(6.u))
-                            Tx(v, 11f, fg, head = true)
-                            Spacer(Modifier.width(6.u)); Arrow(false, 8f, fg)
-                        } else if (v.isNotEmpty()) Tx(v, 11f, fg, head = true)
-                        else Tx(">", 13f, fg, head = true)
+            // tab strip
+            Row(Modifier.fillMaxWidth().height(24.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.u)) {
+                Tx("L2", 8f, pal.ink2, head = true)
+                tabs.forEachIndexed { i, (name, _) ->
+                    Box(Modifier.weight(1f).tap("cfgtab$i") { tab = i; Sfx.play(Sfx.S.TOGGLE) }, contentAlignment = Alignment.Center) {
+                        Chip(name, if (i == tab) pal.acc else pal.surf, 8.5f, head = i == tab)
                     }
                 }
+                Tx("R2", 8f, pal.ink2, head = true)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
-                PagerChip(page, (rows.size + per - 1) / per)
+            PageSlide(tab, Modifier.weight(1f).fillMaxWidth()) { t ->
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.u)) {
+                    for (r in 0 until 10) {
+                        val opt = shown(t).getOrNull(r)
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            if (opt != null) ListRow(t == tab && r == idx, Modifier.tap("cfg$t-$r") { AppState.setCursor(key(), r); onAct(Act.A) }, height = 30f) { fg ->
+                                Tx(opt.label, 12f, fg, spacing = 1f, modifier = Modifier.weight(1f))
+                                val v = opt.value()
+                                if (opt.change != null) {
+                                    Arrow(true, 8f, fg); Spacer(Modifier.width(6.u))
+                                    Tx(v, 11f, fg, head = true)
+                                    Spacer(Modifier.width(6.u)); Arrow(false, 8f, fg)
+                                } else if (v.isNotEmpty()) Tx(v, 11f, fg, head = true)
+                                else Tx(">", 13f, fg, head = true)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -483,10 +524,14 @@ object ConfigPage {
     @Composable
     fun Show() {
         val pal = LocalPal.current
-        val r = rows[AppState.cursor("config").coerceIn(0, rows.lastIndex)]
+        val rows = shown()
+        val r = rows.getOrNull(AppState.cursor(key()).coerceIn(0, (rows.size - 1).coerceAtLeast(0))) ?: return
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
-                Chip("SETTINGS", pal.acc, 12f, head = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.u)) {
+                    Chip("SETTINGS", pal.acc, 12f, head = true)
+                    Chip(tabs[tab].first, pal.surf, 12f)
+                }
                 Spacer(Modifier.height(18.u))
                 Tx(r.label, 48f, head = true)
                 Spacer(Modifier.height(8.u))
@@ -497,10 +542,12 @@ object ConfigPage {
                     Tx(v, 26f, head = true, modifier = Modifier.padding(horizontal = 18.u, vertical = 10.u))
                 }
                 Spacer(Modifier.weight(1f))
+                if (tabs[tab].first == "LOOK") {
                 Tx("THEMES", 10f, pal.ink2, spacing = 2f)
                 Spacer(Modifier.height(8.u))
-                Row(horizontalArrangement = Arrangement.spacedBy(14.u)) {
-                    Palettes.all.forEach { p ->
+                Palettes.all.chunked(5).forEach { chunk ->
+                Row(horizontalArrangement = Arrangement.spacedBy(14.u), modifier = Modifier.padding(bottom = 8.u)) {
+                    chunk.forEach { p ->
                         val cur = p.id == pal.id
                         Column(Modifier.tap(p.id) { AppState.palette = p; Store.update { it.copy(palette = p.id) }; Sfx.play(Sfx.S.TOGGLE) }, horizontalAlignment = Alignment.CenterHorizontally) {
                             Panel(Modifier.offset(if (cur) (-3).u else 0.u, if (cur) (-3).u else 0.u), fill = p.field, cut = 8f, stroke = if (cur) 2.6f else 1.6f, shadow = if (cur) 6f else 3f) {
@@ -515,6 +562,8 @@ object ConfigPage {
                         }
                     }
                 }
+                }
+                }
             }
             Target(110f, Modifier.align(Alignment.TopEnd).offset(10.u, (-6).u))
         }
@@ -527,7 +576,7 @@ object ConfigPage {
 object EmusPage {
     private const val PER = 10
 
-    private fun systems(): List<GameSystem> = Library.index.systems.ifEmpty { Systems.all }
+    private fun systems(): List<GameSystem> = Library.index.systems.ifEmpty { Systems.all }.filter { it.id != AppGames.SYSTEM }
 
     fun onAct(a: Act): Boolean {
         val list = systems()

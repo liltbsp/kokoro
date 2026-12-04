@@ -366,6 +366,7 @@ object AppState {
         if (appMenu != null) { AppMenu.onAct(a); return }
         if (quick) { QuickMenu.onAct(a); return }
         if (dockFocus >= 0) { Dock.onAct(a); return }
+        if (page == Page.Config && (a == Act.L2 || a == Act.R2)) { ConfigPage.onAct(a); return }
         if (a == Act.R2) { Dock.focus(); return }
         if (a == Act.L2) {
             when (val p = page) {

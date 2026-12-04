@@ -593,7 +593,8 @@ object GamesPage {
         val shot = rememberArt(g, Art.Kind.SHOT)
         val st = Store.stat(g.id)
         val emu = sys?.let { Emulators.byId(Emulators.chosenFor(it)) }
-        val installed = emu?.let { Emulators.installedPackage(App.instance, it) != null } ?: false
+        val isApp = g.system == AppGames.SYSTEM
+        val installed = isApp || (emu?.let { Emulators.installedPackage(App.instance, it) != null } ?: false)
         Box(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxHeight().aspectRatio(0.8f).zIndex(1f)) {
@@ -625,7 +626,7 @@ object GamesPage {
                     Spacer(Modifier.height(12.u))
                     Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.u)) {
-                            Chip((emu?.name ?: "NO EMULATOR") + (if (emu?.mode == LaunchMode.RETROARCH) " · ${sys?.core?.uppercase() ?: ""}" else ""), if (installed) pal.surf else pal.ink, 9f)
+                            Chip(if (isApp) "ANDROID GAME" else (emu?.name ?: "NO EMULATOR") + (if (emu?.mode == LaunchMode.RETROARCH) " · ${sys?.core?.uppercase() ?: ""}" else ""), if (installed) pal.surf else pal.ink, 9f)
                             if (!installed) Tx("NOT INSTALLED · X TO CHANGE", 8f, pal.acc, spacing = 1f)
                             Panel(Modifier.tap("play") { AppState.launchGame(g) }, fill = pal.acc, stroke = 2.6f, shadow = 7f, shape = Pill) {
                                 Row(Modifier.padding(horizontal = 16.u, vertical = 9.u), verticalAlignment = Alignment.CenterVertically) {

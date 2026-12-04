@@ -49,6 +49,7 @@ object Systems {
         GameSystem("atari2600", "ATARI 2600", "2600", "ATARI", "1977", listOf("atari2600", "a2600"), setOf("a26", "bin", *zip), listOf("ra"), "stella"),
         GameSystem("atari7800", "ATARI 7800", "7800", "ATARI", "1986", listOf("atari7800", "a7800"), setOf("a78", "bin", *zip), listOf("ra"), "prosystem"),
         GameSystem("lynx", "ATARI LYNX", "LNX", "ATARI", "1989", listOf("atarilynx", "lynx"), setOf("lnx", *zip), listOf("ra"), "handy"),
+        GameSystem("android", "ANDROID GAMES", "APP", "GOOGLE", "2008", emptyList(), emptySet(), emptyList()),
         GameSystem("wonderswan", "WONDERSWAN", "WS", "BANDAI", "1999", listOf("wonderswan", "wonderswancolor", "ws", "wsc"), setOf("ws", "wsc", *zip), listOf("ra"), "mednafen_wswan"),
     )
 

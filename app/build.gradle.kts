@@ -1,5 +1,5 @@
 // Bump this for each version. CI appends the build number (0.2.0-b7) and uses it for versionCode.
-val baseVersion = "0.7.2"
+val baseVersion = "0.7.3"
 val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
 
 plugins {

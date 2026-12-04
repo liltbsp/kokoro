@@ -37,6 +37,27 @@ class LibIndex(val games: List<Game>) {
     val systems: List<GameSystem> = Systems.all.filter { bySystem.containsKey(it.id) }
 }
 
+/**
+ * Android apps treated as games. Each becomes a Game on the "android" system, so play tracking, favourites,
+ * folders, iiDB art, GIFs, heroes, jingles and videos all just work. Their media lives in Kokoro/android.
+ */
+object AppGames {
+    const val SYSTEM = "android"
+    fun dir(): File = File(Backup.dir(), "android")
+
+    fun games(): List<Game> = Store.gameApps.mapNotNull { id ->
+        val app = AppsRepo.byId(id) ?: return@mapNotNull null
+        Game("$SYSTEM/$id", SYSTEM, dir().absolutePath, "app:$id", app.pkg, app.label)
+    }
+
+    fun appOf(g: Game): AppEntry? = if (g.system == SYSTEM) AppsRepo.byId(g.path.removePrefix("app:")) else null
+
+    fun launch(ctx: Context, g: Game, displayId: Int?): String? {
+        val app = appOf(g) ?: return "THAT APP ISN'T INSTALLED ANYMORE"
+        return AppsRepo.launch(ctx, app, displayId)
+    }
+}
+
 object Library {
     var index by mutableStateOf(LibIndex(emptyList()))
         private set
@@ -46,7 +67,8 @@ object Library {
     private fun named(list: List<Game>): LibIndex {
         raw = list
         val n = Store.names
-        return LibIndex(if (n.isEmpty()) list else list.map { g -> n["game:" + g.id]?.let { g.copy(title = it) } ?: g })
+        val all = list + AppGames.games()
+        return LibIndex(if (n.isEmpty()) all else all.map { g -> n["game:" + g.id]?.let { g.copy(title = it) } ?: g })
     }
 
     /** Re-applies custom names after a rename. */
@@ -266,7 +288,10 @@ object Art {
     suspend fun load(game: Game, kind: Kind, maxPx: Int = 720): ImageBitmap? = withContext(Dispatchers.IO) {
         val key = "${game.id}|$kind"
         mem.get(key)?.let { return@withContext it }
-        val f = find(game, kind) ?: return@withContext null
+        val f = find(game, kind) ?: return@withContext (
+            // an Android game with no art yet still shows its app icon as cover/grid icon
+            if (kind == Kind.COVER || kind == Kind.ICON) AppGames.appOf(game)?.let { AppsRepo.icon(it) } else null
+        )
         runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(f.absolutePath, bounds)

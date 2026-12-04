@@ -127,6 +127,17 @@ object Store {
         private set
     const val DOCK_SIZE = 5
 
+    /** Android apps you've marked TREAT AS A GAME (ids "pkg/activity"): they get play time, art, GIFs... like any game. */
+    var gameApps by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    fun toggleGameApp(id: String): Boolean {
+        gameApps = if (id in gameApps) gameApps - id else gameApps + id
+        prefs.edit().putStringSet("gameApps", gameApps).apply()
+        Library.renamed()
+        return id in gameApps
+    }
+
     /** Your own names for games ("game:<id>") and apps ("app:<pkg/activity>"). */
     var names by mutableStateOf<Map<String, String>>(emptyMap())
         private set
@@ -184,6 +195,7 @@ object Store {
         dock = runCatching { JSONArray(prefs.getString("dock", "[]")).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
         hidden = prefs.getStringSet("hidden", emptySet())?.toSet() ?: emptySet()
         Folders.load(prefs)
+        gameApps = prefs.getStringSet("gameApps", emptySet())?.toSet() ?: emptySet()
         names = runCatching {
             val o = JSONObject(prefs.getString("names", "{}")!!)
             buildMap { o.keys().forEach { put(it, o.getString(it)) } }

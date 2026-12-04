@@ -219,7 +219,7 @@ object Scraper {
     private val parentCache = HashMap<String, Int>()
 
     /** The game's name from its file, so renaming a game never breaks scraping. */
-    private fun realTitle(g: Game) = Library.cleanTitle(g.base)
+    private fun realTitle(g: Game) = AppGames.appOf(g)?.label ?: Library.cleanTitle(g.base)
 
     /** Search names to try: the clean title, then without its subtitle, then with roman numerals/"and" normalised. */
     private fun queries(g: Game): List<String> {
