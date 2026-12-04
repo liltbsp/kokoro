@@ -263,9 +263,25 @@ object AppState {
         activityRef?.get()?.pickFile(mimes, onPicked) ?: error("OPEN KOKORO FIRST")
     }
 
-    fun prompt(title: String, initial: String = "", onDone: (String) -> Unit) {
-        activityRef?.get()?.prompt(title, initial, onDone) ?: error("OPEN KOKORO FIRST")
+    /** KOKORO's own text entry: a small themed bar on the showcase, KOKOBOARD on the menu screen. */
+    class TextPrompt(val title: String, initial: String, val onDone: (String) -> Unit) {
+        var text by mutableStateOf(initial)
     }
+    var textPrompt by mutableStateOf<TextPrompt?>(null)
+
+    fun prompt(title: String, initial: String = "", onDone: (String) -> Unit) {
+        quick = false
+        textPrompt = TextPrompt(title, initial, onDone)
+        Sfx.play(Sfx.S.SELECT)
+    }
+
+    fun promptDone() {
+        val p = textPrompt ?: return
+        textPrompt = null
+        p.onDone(p.text)
+    }
+
+    fun promptCancel() { textPrompt = null; Sfx.play(Sfx.S.BACK) }
 
     /** Copies a picked file as-is into [dest] (GIFs keep their animation). */
     fun importRaw(uri: android.net.Uri, dest: java.io.File, then: (Boolean) -> Unit) {
@@ -329,6 +345,15 @@ object AppState {
             if (a == Act.A || a == Act.B) {
                 pendingBadge = null
                 Sfx.play(Sfx.S.SELECT)
+            }
+            return
+        }
+        textPrompt?.let { p ->
+            when {
+                a == Act.B && p.text.isEmpty() -> promptCancel()
+                a == Act.B -> p.text = p.text.dropLast(1)
+                a == Act.START -> promptDone()
+                else -> KB.localAct(a)
             }
             return
         }

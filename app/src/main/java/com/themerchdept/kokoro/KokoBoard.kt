@@ -53,6 +53,7 @@ class KokoBoardIME : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         KB.ime = this
+        KB.watchClipboard()
     }
 
     override fun onDestroy() {
@@ -62,11 +63,14 @@ class KokoBoardIME : InputMethodService() {
     }
 
     override fun onEvaluateFullscreenMode() = false
+    override fun onUpdateExtractingVisibility(ei: EditorInfo) { setExtractViewShown(false) }
 
     override fun onCreateInputView(): View {
         val v = ComposeView(this)
         owner.attach(v)
         window.window?.decorView?.let { owner.attach(it) }
+        // never Android's full-screen "extract" text page
+        setExtractViewShown(false)
         v.setContent {
             // Normally empty: the board lives on the bottom screen. Inline only when it can't (one screen / no permission).
             if (KB.inline) CompositionLocalProvider(LocalPal provides AppState.palette) {
@@ -104,13 +108,13 @@ object KB {
     var ime: KokoBoardIME? = null
 
     /** When set, the board types into KOKORO itself (e.g. the Search page) instead of another app. */
-    interface Sink { fun type(s: String); fun del(); fun clear(); fun enter() }
+    interface Sink { fun type(s: String); fun del(); fun clear(); fun enter(); val enterLabel: String get() = "RESULTS" }
     var local by mutableStateOf<Sink?>(null)
     /** True while Android has the keyboard open for some app's text box (that always wins over [local]). */
     private var imeOn by mutableStateOf(false)
     private val sinkNow: Sink? get() = if (imeOn) null else local
 
-    enum class Mode { ABC, SYM, SYM2, PAD }
+    enum class Mode { ABC, SYM, SYM2, PAD, CLIP }
     enum class Spot { TOP, BOTTOM }
 
     var mode by mutableStateOf(Mode.ABC)
@@ -282,7 +286,7 @@ object KB {
             K("-", "-"),
             K("SPACE", " ", w = 4.2f),
             K("'", "'"),
-            K("RESULTS", w = 2.1f, kind = 2) { enter() },
+            K(sink.enterLabel, w = 2.1f, kind = 2) { enter() },
         ) else listOf(
             K(if (mode == Mode.ABC) "?123" else "ABC", w = 1.5f, kind = 1) { switchMode(if (mode == Mode.ABC) Mode.SYM else Mode.ABC) },
             K("◀", w = 1f, kind = 1) { arrow(true) },
@@ -300,7 +304,7 @@ object KB {
                 listOf(K(if (shift == 2) "CAPS" else "SHIFT", w = 1.5f, kind = if (shift > 0) 2 else 1) { shiftTap() }) + row("zxcvbnm") + listOf(K("DEL", w = 1.5f, kind = 1) { backspace() }),
                 bottom,
             )
-            Mode.SYM, Mode.PAD -> listOf(
+            Mode.SYM, Mode.PAD, Mode.CLIP -> listOf(
                 row("1234567890"),
                 row("@#$%&-+()/"),
                 row("*\"':;!?_=~"),
@@ -347,6 +351,18 @@ object KB {
             return true
         }
         if (e.repeatCount > 0 && code !in setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) return true
+        if (mode == Mode.CLIP) {
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT -> clipMove(-1)
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT -> clipMove(1)
+                a -> clipActivate()
+                KeyEvent.KEYCODE_BUTTON_L2 -> switchMode(nextMode())
+                KeyEvent.KEYCODE_BUTTON_START -> enter()
+                KeyEvent.KEYCODE_BUTTON_SELECT -> toggleSpot()
+                else -> return false
+            }
+            return true
+        }
         val r = rows()
         fun clampCol() { fc = fc.coerceIn(0, r[fr].lastIndex) }
         when (code) {
@@ -361,7 +377,7 @@ object KB {
             KeyEvent.KEYCODE_BUTTON_R1 -> arrow(false)
             KeyEvent.KEYCODE_BUTTON_START -> enter()
             KeyEvent.KEYCODE_BUTTON_SELECT -> toggleSpot()
-            KeyEvent.KEYCODE_BUTTON_L2 -> switchMode(if (mode == Mode.ABC) Mode.SYM else Mode.ABC)
+            KeyEvent.KEYCODE_BUTTON_L2 -> switchMode(nextMode())
             KeyEvent.KEYCODE_BUTTON_R2 -> switchMode(if (mode == Mode.PAD) Mode.ABC else Mode.PAD)
             else -> return false
         }
@@ -377,14 +393,111 @@ object KB {
         return false
     }
 
+    // ------------------------------------------------------------ clipboard
+    /** Recent copies (newest first). Kept in memory only, never written to disk. */
+    val clips = androidx.compose.runtime.mutableStateListOf<String>()
+    var clipIdx by mutableIntStateOf(0)
+    private var watching = false
+    private val cm get() = App.instance.getSystemService(android.content.ClipboardManager::class.java)
+
+    private fun nextMode(): Mode = when (mode) { Mode.ABC -> Mode.SYM; Mode.SYM, Mode.SYM2 -> Mode.CLIP; else -> Mode.ABC }
+
+    /** As the active keyboard, Android lets KOKOBOARD see what gets copied. */
+    fun watchClipboard() {
+        if (watching) return
+        watching = true
+        runCatching { cm.addPrimaryClipChangedListener { grabClip() } }
+        grabClip()
+    }
+
+    private fun grabClip() {
+        val t = runCatching { cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(App.instance)?.toString() }.getOrNull()
+        if (t.isNullOrBlank()) return
+        clips.remove(t)
+        clips.add(0, t)
+        while (clips.size > 15) clips.removeAt(clips.lastIndex)
+    }
+
+    private fun menu(id: Int) { ic()?.performContextMenuAction(id); feedback() }
+
+    /** Buttons shown above the history: (label, action). Inside KOKORO only paste makes sense. */
+    private fun clipActions(): List<Pair<String, () -> Unit>> =
+        if (sinkNow != null) listOf("PASTE" to { pasteLatest() })
+        else listOf(
+            "SELECT ALL" to { menu(android.R.id.selectAll) },
+            "COPY" to { menu(android.R.id.copy); AppState.scope.launch { delay(150); grabClip() }; Unit },
+            "CUT" to { menu(android.R.id.cut); AppState.scope.launch { delay(150); grabClip() }; Unit },
+            "PASTE" to { pasteLatest() },
+        )
+
+    private fun pasteLatest() {
+        grabClip()
+        val t = clips.firstOrNull() ?: run { AppState.toast("CLIPBOARD IS EMPTY"); return }
+        pasteText(t)
+    }
+
+    fun pasteText(t: String) {
+        val sink = sinkNow
+        if (sink != null) t.forEach { sink.type(it.toString()) } else ic()?.commitText(t, 1)
+        feedback()
+    }
+
+    private fun clipMove(d: Int) {
+        val n = clipActions().size + clips.size
+        clipIdx = (clipIdx + d).coerceIn(0, (n - 1).coerceAtLeast(0))
+        focusShown = true
+        Haptics.tick()
+    }
+
+    private fun clipActivate() {
+        val acts = clipActions()
+        if (clipIdx < acts.size) acts[clipIdx].second() else clips.getOrNull(clipIdx - acts.size)?.let { pasteText(it) }
+    }
+
+    @Composable
+    private fun ClipPanel(modifier: Modifier) {
+        val pal = LocalPal.current
+        val acts = clipActions()
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.u)) {
+            Row(Modifier.fillMaxWidth().height(40.u), horizontalArrangement = Arrangement.spacedBy(6.u)) {
+                acts.forEachIndexed { i, (label, run) ->
+                    val sel = focusShown && clipIdx == i
+                    val fill = if (label == "PASTE") pal.acc else pal.soft
+                    Box(Modifier.weight(1f).fillMaxHeight().flat(fill, pal.ink, SoftChamfer(8.u, 7.u), if (sel) 2.8.u else 1.6.u, 3.u).tap("clipact$label") { clipIdx = i; run() },
+                        contentAlignment = Alignment.Center) { Tx(label, 11f, pal.on(fill), head = true) }
+                }
+                if (clips.isNotEmpty()) Box(Modifier.width(70.u).fillMaxHeight().flat(pal.surf, pal.ink, SoftChamfer(8.u, 7.u), 1.6.u, 3.u).tap("clipclear") { clips.clear(); clipIdx = 0 },
+                    contentAlignment = Alignment.Center) { Tx("CLEAR", 10f, pal.ink2, head = true) }
+            }
+            if (clips.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Tx("COPY SOMETHING AND IT SHOWS UP HERE · TAP IT TO PASTE", 10f, pal.ink2, spacing = 1f)
+                }
+            } else {
+                val start = ((clipIdx - acts.size) - 3).coerceIn(0, (clips.size - 4).coerceAtLeast(0))
+                Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.u)) {
+                    clips.withIndex().drop(start).take(4).forEach { (i, t) ->
+                        val sel = focusShown && clipIdx == acts.size + i
+                        val fill = if (sel) pal.acc else pal.surf
+                        Box(Modifier.weight(1f).fillMaxWidth().flat(fill, pal.ink, Pill, if (sel) 2.4.u else 1.6.u, 2.u).tap("clip$i") { clipIdx = acts.size + i; pasteText(t) },
+                            contentAlignment = Alignment.CenterStart) {
+                            Tx(t.replace('\n', ' ').take(80), 11f, pal.on(fill), maxLines = 1, modifier = Modifier.padding(horizontal = 14.u))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------------ embedded in KOKORO
     /** KOKOBOARD inside a KOKORO page, typing into [sink]. [focused] shows the controller cursor. */
     @Composable
     fun Embedded(sink: Sink, focused: Boolean, modifier: Modifier = Modifier) {
         androidx.compose.runtime.DisposableEffect(sink) {
+            val prev = local
             local = sink
             if (mode == Mode.PAD) mode = Mode.ABC
-            onDispose { if (local === sink) local = null }
+            onDispose { if (local === sink) local = prev }
         }
         androidx.compose.runtime.SideEffect { focusShown = focused }
         Box(modifier) { if (local != null) Board() }
@@ -392,6 +505,17 @@ object KB {
 
     /** Controller navigation for the embedded board. Returns false when UP leaves the top row (caller decides). */
     fun localAct(a: Act): Boolean {
+        if (mode == Mode.CLIP) {
+            when (a) {
+                Act.UP -> { if (clipIdx == 0) return false; clipMove(-1) }
+                Act.DOWN, Act.RIGHT -> clipMove(1)
+                Act.LEFT -> clipMove(-1)
+                Act.A -> clipActivate()
+                Act.L1 -> switchMode(nextMode())
+                else -> return false
+            }
+            return true
+        }
         val r = rows()
         fun clampCol() { fc = fc.coerceIn(0, r[fr].lastIndex) }
         fr = fr.coerceIn(0, r.lastIndex); clampCol()
@@ -403,7 +527,7 @@ object KB {
             Act.A -> press(r[fr][fc])
             Act.X -> type(" ")
             Act.Y -> shiftTap()
-            Act.L1 -> switchMode(if (mode == Mode.ABC) Mode.SYM else Mode.ABC)
+            Act.L1 -> switchMode(nextMode())
             else -> return false
         }
         return true
@@ -431,6 +555,7 @@ object KB {
                 if (!padOnly) {
                     ModeChip("ABC", mode == Mode.ABC) { switchMode(Mode.ABC) }
                     ModeChip("?123", mode == Mode.SYM || mode == Mode.SYM2) { switchMode(Mode.SYM) }
+                    ModeChip("CLIPBOARD", mode == Mode.CLIP) { switchMode(if (mode == Mode.CLIP) Mode.ABC else Mode.CLIP) }
                 }
                 val embedded = sinkNow != null
                 if (!embedded) ModeChip("TRACKPAD", mode == Mode.PAD) { if (!padOnly) switchMode(if (mode == Mode.PAD) Mode.ABC else Mode.PAD) }
@@ -441,6 +566,8 @@ object KB {
             }
             if (mode == Mode.PAD) {
                 TrackpadPanel(Modifier.weight(1f))
+            } else if (mode == Mode.CLIP) {
+                ClipPanel(Modifier.weight(1f))
             } else {
                 val r = rows()
                 r.forEachIndexed { ri, keys ->

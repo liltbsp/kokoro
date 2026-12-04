@@ -99,6 +99,8 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
 - **Art roles**: box art is the big cover, the **icon** is what grid tiles show, the **hero** is the full-screen background, plus logos, screenshots, videos, GIFs and jingles. Auto-scrape now fetches icons and heroes too, and an icon is never used as the cover.
 - **Art picker**: the triggers (L2/R2) switch between box art, icon, hero, logo, video and the rest; L1/R1 page through the grid.
 - **Folder art grid**: system folders, collections and your own folders can show a grid of full-bleed icon art in your tile shape, with nothing on top. Set it everywhere with Settings → FOLDER VIEW, or per folder with X on its home tile → VIEW.
+- **Minimal text entry**: naming folders and tiles no longer opens Android's dialog. A slim KOKORO-themed bar on the showcase shows what you're typing, and KOKOBOARD docks on the menu screen. START or DONE confirms; B deletes, or cancels when the box is empty. KOKOBOARD also never opens Android's full-screen text page in other apps.
+- **KOKOBOARD clipboard**: a CLIPBOARD tab with SELECT ALL / COPY / CUT / PASTE and your last 15 copies. Tap one to paste it. L2 cycles ABC → ?123 → CLIPBOARD. The history stays in memory only and is never saved to storage.
 - **KOKOBOARD shortcut**: L3 + R3 (configurable) pops the trackpad open from anywhere, sends an open keyboard to the other screen, or closes the trackpad. Needs TRACKPAD CLICKS on.
 - **KOKORO's Search uses KOKOBOARD**: same keys and look, built into the page. The d-pad picks keys, A types, X is space, Y is shift, B deletes, L1 switches to symbols, R1 or RESULTS jumps to the matches, and UP from the top row goes to the results.
 - **New themes**: GREENSCREEN (green) and SOFTSERVE (creme).

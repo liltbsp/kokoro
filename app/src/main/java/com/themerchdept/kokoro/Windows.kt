@@ -95,6 +95,7 @@ fun GridWindow() {
             if (Notifs.open) Notifs.Center()
             if (TileMenu.isOpen) TileMenu.View()
             if (FolderPicker.isOpen) FolderPicker.View()
+            if (AppState.textPrompt != null) PromptBoard()
             AppState.pendingBadge?.let { BadgePopup(it) }
             Toast()
         } else BootGrid()
@@ -125,6 +126,7 @@ fun ShowWindow() {
             }
         } else BootShow()
         if (AppState.booted) with(Notifs) { Banner() }
+        if (AppState.booted) PromptBar()
         if (AppState.launching != null) Loaders.Overlay(big = true)
     }
 }
