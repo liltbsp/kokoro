@@ -76,13 +76,15 @@ data class Settings(
     val iconStyle: Int = 0,
     /** Brightness cut-off for stamped icons, 0..255. */
     val iconThreshold: Int = 128,
+    /** KOKOMANAGER screenshots: 0 top, 1 bottom, 2 both. */
+    val shotTarget: Int = 0,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("palette", palette); put("swap", swap); put("gameDisplay", gameDisplay)
         put("nintendo", nintendo); put("sounds", sounds); put("bgm", bgm); put("romsRoot", romsRoot)
         put("loader", loader); put("ambient", ambient)
         put("shape", shape); put("launchSpeed", launchSpeed); put("bootAnim", bootAnim)
-        put("haptics", haptics); put("autoScrape", autoScrape); put("gridSize", gridSize); put("notifPopups", notifPopups); put("jingleMode", jingleMode); put("wallpaper", wallpaper); put("trackSpeed", trackSpeed); put("cursor", cursor); put("artGrid", artGrid); put("kbShortcut", kbShortcut); put("lowRam", lowRam); put("alwaysLite", alwaysLite); put("npScreen", npScreen); put("musicDir", musicDir); put("musicShuffle", musicShuffle); put("musicVolume", musicVolume); put("musicInGames", musicInGames); put("kokoManager", kokoManager); put("gameProfiles", gameProfiles); put("ledPreset", ledPreset); put("edgeNotifs", edgeNotifs); put("iconStyle", iconStyle); put("iconThreshold", iconThreshold)
+        put("haptics", haptics); put("autoScrape", autoScrape); put("gridSize", gridSize); put("notifPopups", notifPopups); put("jingleMode", jingleMode); put("wallpaper", wallpaper); put("trackSpeed", trackSpeed); put("cursor", cursor); put("artGrid", artGrid); put("kbShortcut", kbShortcut); put("lowRam", lowRam); put("alwaysLite", alwaysLite); put("npScreen", npScreen); put("musicDir", musicDir); put("musicShuffle", musicShuffle); put("musicVolume", musicVolume); put("musicInGames", musicInGames); put("kokoManager", kokoManager); put("gameProfiles", gameProfiles); put("ledPreset", ledPreset); put("edgeNotifs", edgeNotifs); put("iconStyle", iconStyle); put("iconThreshold", iconThreshold); put("shotTarget", shotTarget)
         put("emuFor", JSONObject().apply { emuFor.forEach { (k, v) -> put(k, v) } })
     }
 
@@ -127,6 +129,7 @@ data class Settings(
                 edgeNotifs = o.optInt("edgeNotifs", 1),
                 iconStyle = o.optInt("iconStyle", 0),
                 iconThreshold = o.optInt("iconThreshold", 128),
+                shotTarget = o.optInt("shotTarget", 0),
             )
         }
     }
