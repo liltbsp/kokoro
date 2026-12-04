@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
             if (err == null) {
                 Art.clear()
                 Sfx.play(Sfx.S.FAVE)
-                AppState.toast(if (target.second == Art.Kind.COVER) "COVER SAVED" else "SCREENSHOT SAVED")
+                AppState.toast(target.second.name + " SAVED")
             } else AppState.error(err)
         }
     }

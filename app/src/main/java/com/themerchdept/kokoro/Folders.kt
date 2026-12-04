@@ -61,11 +61,13 @@ data class TileStyle(
     val title: String = "",
     /** Glyph override by name ("" = default). */
     val glyph: String = "",
+    /** How the folder shows its contents: 0 = default (Settings), 1 = list / labelled tiles, 2 = art grid. */
+    val view: Int = 0,
 ) {
-    fun toJson(): JSONObject = JSONObject().put("art", art).put("showTitle", showTitle).put("showIcon", showIcon).put("title", title).put("glyph", glyph)
+    fun toJson(): JSONObject = JSONObject().put("art", art).put("showTitle", showTitle).put("showIcon", showIcon).put("title", title).put("glyph", glyph).put("view", view)
 
     companion object {
-        fun from(o: JSONObject) = TileStyle(o.optString("art"), o.optBoolean("showTitle", true), o.optBoolean("showIcon", true), o.optString("title"), o.optString("glyph"))
+        fun from(o: JSONObject) = TileStyle(o.optString("art"), o.optBoolean("showTitle", true), o.optBoolean("showIcon", true), o.optString("title"), o.optString("glyph"), o.optInt("view"))
     }
 }
 
@@ -129,6 +131,9 @@ object Folders {
     }
 
     fun style(key: String) = styles[key] ?: TileStyle()
+
+    /** True when the folder [key] should show a full-bleed art grid (icon art in the tile shape, no labels). */
+    fun artGrid(key: String): Boolean = when (style(key).view) { 1 -> false; 2 -> true; else -> Store.settings.artGrid }
 
     fun setStyle(key: String, f: (TileStyle) -> TileStyle) {
         styles = styles + (key to f(style(key)))

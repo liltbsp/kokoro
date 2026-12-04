@@ -32,6 +32,8 @@ object ArtImport {
             Art.Kind.COVER -> "media/covers"
             Art.Kind.SHOT -> "media/screenshots"
             Art.Kind.LOGO -> "media/marquees"
+            Art.Kind.ICON -> "media/icons"
+            Art.Kind.HERO -> "media/heroes"
         },
     )
 
@@ -131,6 +133,8 @@ object Scraper {
         SNAP("Named_Snaps", Art.Kind.SHOT, "media/screenshots"),
         TITLE("Named_Titles", null, "media/titlescreens"),
         LOGO("", Art.Kind.LOGO, "media/marquees"),
+        ICON("", Art.Kind.ICON, "media/icons"),
+        HERO("", Art.Kind.HERO, "media/heroes"),
         VIDEO("", null, "media/videos"),
         GIF("", null, "media/gifs"),
         JINGLE("", null, "media/jingles"),
@@ -328,8 +332,10 @@ object Scraper {
         fun first(slot: String): String? = a[slot]?.takeIf { !isVideo(it) && !isAudio(it) && !isAnimated(it) }?.optString("url")
         val out = HashMap<T, String>()
         // Plain box art first: iisu_boxart has the system banner baked in.
-        (first("boxart") ?: a.entries.firstOrNull { "box" in it.key && it.key != "iisu_boxart" && !isVideo(it.value) }?.value?.optString("url") ?: first("iisu_boxart"))?.let { out[T.BOX] = it }
-        (first("screenshot") ?: first("hero"))?.let { out[T.SNAP] = it }
+        (first("boxart") ?: a.entries.firstOrNull { "box" in it.key && it.key != "iisu_boxart" && "icon" !in it.key && !isVideo(it.value) }?.value?.optString("url") ?: first("iisu_boxart"))?.let { out[T.BOX] = it }
+        first("screenshot")?.let { out[T.SNAP] = it }
+        (first("hero") ?: first("fanart") ?: first("background"))?.let { out[T.HERO] = it }
+        (first("icon") ?: a.entries.firstOrNull { "icon" in it.key && !isAnimated(it.value) }?.value?.optString("url"))?.let { out[T.ICON] = it }
         first("logo")?.let { out[T.LOGO] = it }
         a.values.firstOrNull { isVideo(it) }?.optString("url")?.let { out[T.VIDEO] = it }
         (a.entries.firstOrNull { isAudio(it.value) } ?: a.entries.firstOrNull { "jingle" in it.key || "audio" in it.key || "sound" in it.key || "music" in it.key })
@@ -347,7 +353,7 @@ object Scraper {
         val known = iidbCall("/assets/parents/$parent?candidates_per_slot=1&preferred_region=$region", null)
             ?.optJSONObject("artwork")?.keys()?.asSequence()?.toList() ?: emptyList()
         log("types for '${g.title}' (#$parent): ${known.joinToString(",")}")
-        val wanted = listOf("boxart", "video", "jingle", "animated", "screenshot", "hero", "logo", "iisu_boxart", "audio", "gif", "titlescreen", "fanart")
+        val wanted = listOf("boxart", "icon", "hero", "video", "logo", "screenshot", "jingle", "animated", "iisu_boxart", "audio", "gif", "titlescreen", "fanart")
         val types = (known.sortedBy { k -> wanted.indexOf(k).let { if (it < 0) 99 else it } } + wanted).distinct().take(8)
         val body = JSONObject()
             .put("pages", JSONArray(types.map { JSONObject().put("asset_type", it).put("limit", 40) }))

@@ -140,32 +140,7 @@ data class Hit(val game: Game?, val app: AppEntry?) {
 }
 
 object SearchPage {
-    private const val ROWS_VISIBLE = 5
-
-    /** A key and how many key-widths it spans. */
-    private class Key(val label: String, val w: Float = 1f)
-
-    /** Staggered QWERTY. Each row: left indent (in key widths) + keys. Rows add up to 10 wide. */
-    private val board: List<Pair<Float, List<Key>>> = listOf(
-        0f to "1234567890".map { Key(it.toString()) },
-        0f to "QWERTYUIOP".map { Key(it.toString()) },
-        0.5f to "ASDFGHJKL".map { Key(it.toString()) },
-        1f to ("ZXCVBNM".map { Key(it.toString()) } + Key("DEL", 2f)),
-        0f to listOf(Key("CLEAR", 1.5f), Key("-"), Key("SPACE", 5f), Key("'"), Key("DONE", 1.5f)),
-    )
-
-    private fun center(r: Int, c: Int): Float {
-        val (indent, keys) = board[r]
-        var x = indent
-        for (i in 0 until c) x += keys[i].w
-        return x + keys[c].w / 2f
-    }
-
-    private fun nearest(r: Int, x: Float): Int =
-        board[r].second.indices.minByOrNull { abs(center(r, it) - x) } ?: 0
-
-    private fun kr() = AppState.cursor("kb:r").coerceIn(0, board.lastIndex)
-    private fun kc() = AppState.cursor("kb:c").coerceIn(0, board[kr()].second.lastIndex)
+    private const val ROWS_VISIBLE = 4
 
     fun hits(): List<Hit> {
         val q = AppState.query.trim().lowercase()
@@ -196,6 +171,16 @@ object SearchPage {
         }
     }
 
+    /** KOKOBOARD types straight into the search box. */
+    private val sink = object : KB.Sink {
+        override fun type(s: String) = this@SearchPage.type(s.lowercase())
+        override fun del() = this@SearchPage.del()
+        override fun clear() { AppState.query = ""; AppState.setCursor("search:hits", 0) }
+        override fun enter() {
+            if (hits().isNotEmpty()) { AppState.searchZone = 1; AppState.setCursor("search:hits", 0); Sfx.play(Sfx.S.SELECT) } else Sfx.play(Sfx.S.ERROR)
+        }
+    }
+
     private fun open(h: Hit) {
         h.game?.let { AppState.launchGame(it) }
         h.app?.let { AppState.launchApp(it) }
@@ -217,39 +202,16 @@ object SearchPage {
             return true
         }
         AppState.searchZone = 0
-        val r = kr()
-        val c = kc()
-        when (a) {
-            Act.LEFT -> { if (c > 0) { AppState.setCursor("kb:c", c - 1); Sfx.play(Sfx.S.NAV) }; return true }
-            Act.RIGHT -> { if (c < board[r].second.lastIndex) { AppState.setCursor("kb:c", c + 1); Sfx.play(Sfx.S.NAV) }; return true }
-            Act.UP -> {
-                if (r == 0) {
-                    if (hits.isNotEmpty()) {
-                        AppState.searchZone = 1
-                        AppState.setCursor("search:hits", hits.lastIndex.coerceAtMost(ROWS_VISIBLE - 1))
-                        Sfx.play(Sfx.S.NAV)
-                    }
-                } else {
-                    AppState.setCursor("kb:c", nearest(r - 1, center(r, c))); AppState.setCursor("kb:r", r - 1); Sfx.play(Sfx.S.NAV)
-                }
-                return true
-            }
-            Act.DOWN -> {
-                if (r < board.lastIndex) {
-                    AppState.setCursor("kb:c", nearest(r + 1, center(r, c))); AppState.setCursor("kb:r", r + 1); Sfx.play(Sfx.S.NAV)
-                }
-                return true
-            }
-            else -> {}
+        if (a == Act.B) return if (AppState.query.isNotEmpty()) { del(); true } else false
+        if (a == Act.R1) { if (hits.isNotEmpty()) { AppState.searchZone = 1; Sfx.play(Sfx.S.NAV) }; return true }
+        if (KB.localAct(a)) return true
+        if (a == Act.UP && hits.isNotEmpty()) {
+            AppState.searchZone = 1
+            AppState.setCursor("search:hits", hits.lastIndex.coerceAtMost(ROWS_VISIBLE - 1))
+            Sfx.play(Sfx.S.NAV)
+            return true
         }
-        return when (a) {
-            Act.A -> { press(board[r].second[c].label); true }
-            Act.X -> { del(); true }
-            Act.Y -> { type(" "); true }
-            Act.R1 -> { if (hits.isNotEmpty()) { AppState.searchZone = 1; Sfx.play(Sfx.S.NAV) }; true }
-            Act.B -> if (AppState.query.isNotEmpty()) { del(); true } else false
-            else -> false
-        }
+        return a == Act.UP
     }
 
     @Composable
@@ -259,7 +221,7 @@ object SearchPage {
         val hi = AppState.cursor("search:hits").coerceIn(0, (hits.size - 1).coerceAtLeast(0))
         val start = (hi / ROWS_VISIBLE) * ROWS_VISIBLE
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.u)) {
-            Panel(Modifier.fillMaxWidth().height(34.u), fill = pal.surf, shadow = 3f, shape = Pill) {
+            Panel(Modifier.fillMaxWidth().height(30.u), fill = pal.surf, shadow = 3f, shape = Pill) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 14.u), verticalAlignment = Alignment.CenterVertically) {
                     Glyph(G.SEARCH, pal.soft, Modifier.size(18.u), shadow = false)
                     Spacer(Modifier.width(8.u))
@@ -283,29 +245,8 @@ object SearchPage {
                     }
                 }
             }
-            // keyboard
-            val cr = kr()
-            val cc = kc()
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.u)) {
-                board.forEachIndexed { r, (indent, keys) ->
-                    Row(Modifier.fillMaxWidth().height(30.u), horizontalArrangement = Arrangement.spacedBy(5.u)) {
-                        if (indent > 0f) Spacer(Modifier.weight(indent))
-                        keys.forEachIndexed { c, key ->
-                            val sel = AppState.searchZone == 0 && r == cr && c == cc
-                            val wide = key.label.length > 1
-                            val fill = if (sel) pal.acc else if (wide) pal.soft else pal.surf
-                            Panel(
-                                Modifier.weight(key.w).fillMaxHeight().offset(if (sel) (-2).u else 0.u, if (sel) (-2).u else 0.u)
-                                    .tap(r * 100 + c) { AppState.searchZone = 0; AppState.setCursor("kb:r", r); AppState.setCursor("kb:c", c); press(key.label) },
-                                fill = fill, stroke = 1.6f, shadow = if (sel) 4f else 2f, contentAlignment = Alignment.Center,
-                                shape = RoundedCornerShape(9.u),
-                            ) { Tx(key.label, if (wide) 9f else 13f, pal.on(fill), head = true) }
-                        }
-                        val used = indent + keys.sumOf { it.w.toDouble() }.toFloat()
-                        if (used < 10f) Spacer(Modifier.weight(10f - used))
-                    }
-                }
-            }
+            // KOKOBOARD, built right into the page
+            KB.Embedded(sink, focused = AppState.searchZone == 0, modifier = Modifier.fillMaxWidth().height(236.u))
         }
     }
 
@@ -402,6 +343,8 @@ object ConfigPage {
                     Store.update { it.copy(gridSize = (it.gridSize + d).mod(GridSize.sizes.size)) }
                     AppState.setCursor("home", 0); AppState.setCursor("apps", 0)
                 }),
+            Opt("FOLDER VIEW", "How system folders, collections and your folders show games: a list, or a grid of full-bleed icon art in your tile shape. Each folder can override this (X on its home tile → VIEW).",
+                { if (Store.settings.artGrid) "ART GRID" else "LIST" }, change = { Store.update { it.copy(artGrid = !it.artGrid) } }),
             Opt("TILE SHAPE", "Shape of the tiles on Home, Apps and Badges. RANDOM gives every tile its own shape (it stays put).",
                 { TileShapes.names[Store.settings.shape.coerceIn(0, TileShapes.COUNT - 1)] },
                 change = { d -> Store.update { it.copy(shape = (it.shape + d).mod(TileShapes.COUNT)) } }),
@@ -455,8 +398,26 @@ object ConfigPage {
                 { if (AppState.hasStorage) "GRANTED" else "NEEDED" }, press = { AppState.requestStorage() }),
             Opt("KOKOBOARD", "KOKORO's own keyboard for every app. Opens on the bottom screen, can jump to the top, and has a trackpad. Press A to walk through setup (turn it on, pick it, allow it over apps, allow trackpad clicks).",
                 { KB.status() }, press = { KB.setup() }),
+            Opt("KEYBOARD SHORTCUT", "Buttons that pop KOKOBOARD's trackpad open from anywhere, even in other apps (needs TRACKPAD CLICKS on). Tap a text box with it to type.",
+                { listOf("OFF", "L3 + R3", "SELECT + L3", "SELECT + R3")[Store.settings.kbShortcut.coerceIn(0, 3)] },
+                change = { d -> Store.update { it.copy(kbShortcut = (it.kbShortcut + d).mod(4)) } }),
             Opt("TRACKPAD CLICKS", "Lets the trackpad tap where the cursor points (Android accessibility). KOKORO doesn't read your screen.",
                 { if (KokoPointerService.enabled()) "ON" else "NEEDED" }, press = { KokoPointerService.openSettings() }),
+            Opt("CURSOR", "The trackpad pointer: arrow, heart, kunai, katana, spade, shuriken — or your own image (CURSOR FROM FILE).",
+                { Cursors.names[Store.settings.cursor.coerceIn(0, Cursors.names.lastIndex)] }, change = { d ->
+                    val n = if (Cursors.customFile() != null) Cursors.names.size else Cursors.names.size - 1
+                    Store.update { it.copy(cursor = (it.cursor + d).mod(n)) }
+                }),
+            Opt("CURSOR FROM FILE", "Use any image (PNG with transparency works best) as the trackpad cursor. It clicks at the image's top-left corner.",
+                { if (Cursors.customFile() != null) "SET" else "" }, press = {
+                    AppState.pickFile(arrayOf("image/*")) { uri ->
+                        val ctx = AppState.activityRef?.get() ?: App.instance
+                        val ext = if ((ctx.contentResolver.getType(uri) ?: "").contains("png")) "png" else "webp"
+                        AppState.importRaw(uri, java.io.File(Backup.dir(), "cursor.$ext")) { ok ->
+                            if (ok) { Store.update { it.copy(cursor = Cursors.CUSTOM) }; AppState.toast("CURSOR SET") } else AppState.error("COULDN'T SAVE THAT IMAGE")
+                        }
+                    }
+                }),
             Opt("TRACKPAD SPEED", "How far the cursor moves for each swipe.",
                 { "${Store.settings.trackSpeed}" }, change = { d -> Store.update { it.copy(trackSpeed = (it.trackSpeed + d).coerceIn(1, 5)) } }),
             Opt("NOTIFICATIONS", "Let KOKORO read notifications so they show in its bell, pop-ups and app badges instead of Android's shade. Press A to grant access.",

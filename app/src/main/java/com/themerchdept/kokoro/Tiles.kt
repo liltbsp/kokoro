@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -229,4 +231,20 @@ object GridSize {
     fun label(i: Int) = sizes[i].let { (c, r) -> "${c}×${r} · ${c * r} PER PAGE" }
     /** Text/icon scale for denser grids. */
     val scale: Float get() = when (per) { in 0..6 -> 1.25f; in 7..8 -> 1.1f; in 9..12 -> 1f; in 13..15 -> 0.85f; else -> 0.72f }
+}
+
+/** Full-bleed art tile: the image fills the theme's tile shape, no labels on top. */
+@Composable
+fun ArtTile(key: String, sel: Boolean, img: androidx.compose.ui.graphics.ImageBitmap?, fallback: String, modifier: Modifier = Modifier) {
+    val pal = LocalPal.current
+    val shape = TileShapes.shape(TileShapes.kind(key), 12f)
+    ShapedTile(key, sel, if (sel) pal.acc else pal.surf, modifier, cut = 12f, stroke = 2f, shadow = 3f) { _ ->
+        if (img != null) {
+            Image(img, null, contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize().padding(2.5.u).clip(shape))
+        } else {
+            Tx(fallback.uppercase(), 9f, pal.on(if (sel) pal.acc else pal.surf), maxLines = 3,
+                align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(8.u))
+        }
+    }
 }

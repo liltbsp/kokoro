@@ -46,6 +46,8 @@ object Palettes {
         Palette("aqua", "AQUA", "FROSTBYTE", Color(0xFF36CBF0), Color(0xFFFFFFFF), Color(0xFF0E8FB5), Color(0xFF6FD8F4), Color(0xFF2E2E2E)),
         Palette("cobalt", "COBALT", "BLUESCREEN", Color(0xFFD3EAFA), Color(0xFFF7FCFF), Color(0xFF3E8FD0), Color(0xFF7CC0F2), Color(0xFF1F4466)),
         Palette("red", "RED", "HOTWIRE", Color(0xFFEE5A5A), Color(0xFFFFFFFF), Color(0xFF7A2A2A), Color(0xFFF08A85), Color(0xFF1E0E0E)),
+        Palette("green", "GREEN", "GREENSCREEN", Color(0xFF8EE07A), Color(0xFFF4FFEF), Color(0xFF1E9E4A), Color(0xFF63D27F), Color(0xFF12301C)),
+        Palette("creme", "CREME", "SOFTSERVE", Color(0xFFEFE3CC), Color(0xFFFFF9EE), Color(0xFFC97B4A), Color(0xFFE8B98A), Color(0xFF3B2A1E)),
     )
 
     fun byId(id: String): Palette = all.firstOrNull { it.id == id } ?: all[0]

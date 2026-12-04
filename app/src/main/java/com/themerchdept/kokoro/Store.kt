@@ -45,13 +45,19 @@ data class Settings(
     val wallpaper: Boolean = true,
     /** KOKOBOARD trackpad speed 1..5. */
     val trackSpeed: Int = 3,
+    /** Trackpad cursor: index into Cursors.names. */
+    val cursor: Int = 0,
+    /** Folders default to the full-bleed art grid instead of the list. */
+    val artGrid: Boolean = false,
+    /** Controller shortcut for KOKOBOARD/trackpad: 0 off, 1 L3+R3, 2 SELECT+L3, 3 SELECT+R3. */
+    val kbShortcut: Int = 1,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("palette", palette); put("swap", swap); put("gameDisplay", gameDisplay)
         put("nintendo", nintendo); put("sounds", sounds); put("bgm", bgm); put("romsRoot", romsRoot)
         put("loader", loader); put("ambient", ambient)
         put("shape", shape); put("launchSpeed", launchSpeed); put("bootAnim", bootAnim)
-        put("haptics", haptics); put("autoScrape", autoScrape); put("gridSize", gridSize); put("notifPopups", notifPopups); put("jingleMode", jingleMode); put("wallpaper", wallpaper); put("trackSpeed", trackSpeed)
+        put("haptics", haptics); put("autoScrape", autoScrape); put("gridSize", gridSize); put("notifPopups", notifPopups); put("jingleMode", jingleMode); put("wallpaper", wallpaper); put("trackSpeed", trackSpeed); put("cursor", cursor); put("artGrid", artGrid); put("kbShortcut", kbShortcut)
         put("emuFor", JSONObject().apply { emuFor.forEach { (k, v) -> put(k, v) } })
     }
 
@@ -80,6 +86,9 @@ data class Settings(
                 jingleMode = o.optInt("jingleMode", 1),
                 wallpaper = o.optBoolean("wallpaper", true),
                 trackSpeed = o.optInt("trackSpeed", 3),
+                cursor = o.optInt("cursor", 0),
+                artGrid = o.optBoolean("artGrid", false),
+                kbShortcut = o.optInt("kbShortcut", 1),
             )
         }
     }

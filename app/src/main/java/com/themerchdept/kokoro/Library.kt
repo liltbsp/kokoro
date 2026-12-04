@@ -182,7 +182,7 @@ object Library {
 
 /** Box art / screenshots on disk. Supports Cocoon/ES-DE style media folders. */
 object Art {
-    enum class Kind { COVER, SHOT, LOGO }
+    enum class Kind { COVER, SHOT, LOGO, ICON, HERO }
 
     private val mem = object : LruCache<String, ImageBitmap>(40) {}
 
@@ -205,6 +205,8 @@ object Art {
             Kind.COVER -> coverDirs.map { File(sys, it) } + esde(game, "covers") + esde(game, "3dboxes") + sys
             Kind.SHOT -> shotDirs.map { File(sys, it) } + esde(game, "screenshots") + esde(game, "titlescreens")
             Kind.LOGO -> logoDirs.map { File(sys, it) } + esde(game, "marquees")
+            Kind.ICON -> listOf("media/icons", "media/icon", "icons").map { File(sys, it) } + esde(game, "icons")
+            Kind.HERO -> listOf("media/heroes", "media/hero", "media/fanart", "media/backgrounds", "fanart").map { File(sys, it) } + esde(game, "fanart")
         }
     }
 

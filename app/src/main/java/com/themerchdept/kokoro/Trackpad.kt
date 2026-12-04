@@ -36,6 +36,37 @@ import kotlin.math.abs
 class KokoPointerService : AccessibilityService() {
     override fun onServiceConnected() { instance = this }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+
+    private val down = HashSet<Int>()
+    private val swallowed = HashSet<Int>()
+
+    /** Watches the controller for the KOKOBOARD shortcut (e.g. L3 + R3). Everything else passes straight through. */
+    override fun onKeyEvent(e: android.view.KeyEvent): Boolean {
+        val combo = when (Store.settings.kbShortcut) {
+            1 -> setOf(android.view.KeyEvent.KEYCODE_BUTTON_THUMBL, android.view.KeyEvent.KEYCODE_BUTTON_THUMBR)
+            2 -> setOf(android.view.KeyEvent.KEYCODE_BUTTON_SELECT, android.view.KeyEvent.KEYCODE_BUTTON_THUMBL)
+            3 -> setOf(android.view.KeyEvent.KEYCODE_BUTTON_SELECT, android.view.KeyEvent.KEYCODE_BUTTON_THUMBR)
+            else -> return false
+        }
+        val k = e.keyCode
+        if (k !in combo) return false
+        when (e.action) {
+            android.view.KeyEvent.ACTION_DOWN -> {
+                if (e.repeatCount > 0) return k in swallowed
+                down += k
+                if (down.containsAll(combo)) {
+                    swallowed += k
+                    android.os.Handler(android.os.Looper.getMainLooper()).post { KB.shortcut() }
+                    return true
+                }
+            }
+            android.view.KeyEvent.ACTION_UP -> {
+                down -= k
+                if (swallowed.remove(k)) return true
+            }
+        }
+        return false
+    }
     override fun onInterrupt() {}
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
     override fun onUnbind(intent: Intent?): Boolean { if (instance === this) instance = null; return super.onUnbind(intent) }
@@ -76,6 +107,7 @@ object Pointer {
         private set
     var y = 0f
         private set
+    private var dens = 2f
     private var w = 1000f
     private var h = 600f
 
@@ -85,10 +117,11 @@ object Pointer {
             display = d
             val b = Screens.windowContext(d).getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
             w = b.width().toFloat(); h = b.height().toFloat()
+            dens = Screens.windowContext(d).resources.displayMetrics.density
             x = w / 2; y = h / 2
         }
-        cursor.show(d, 0, floating = true) { CursorArrow() }
-        cursor.moveTo(x.toInt(), y.toInt())
+        cursor.show(d, 0, floating = true) { CursorIcon(Store.settings.cursor, Modifier.size(CURSOR_DP.dp)) }
+        place()
     }
 
     fun hide() { cursor.hide(); display = null }
@@ -99,7 +132,15 @@ object Pointer {
         val acc = 1f + (abs(dx) + abs(dy)) / 40f
         x = (x + dx * k * acc).coerceIn(0f, w - 2)
         y = (y + dy * k * acc).coerceIn(0f, h - 2)
-        cursor.moveTo(x.toInt(), y.toInt())
+        place()
+    }
+
+    /** Positions the cursor window so its hotspot (not its corner) sits on x/y. */
+    private fun place() {
+        if (display == null) return
+        val hs = Cursors.hotspot(Store.settings.cursor).let { if (Store.settings.cursor == Cursors.CUSTOM) androidx.compose.ui.geometry.Offset.Zero else it }
+        val k = CURSOR_DP * dens / 32f
+        cursor.moveTo((x - hs.x * k).toInt(), (y - hs.y * k).toInt())
     }
 
     private fun svc(): KokoPointerService? = KokoPointerService.instance ?: run { KokoPointerService.openSettings(); null }
@@ -118,19 +159,7 @@ object Pointer {
     fun back() { svc()?.back() }
 }
 
-@Composable
-private fun CursorArrow() {
-    val pal = AppState.palette
-    Canvas(Modifier.size(30.dp)) {
-        val s = size.width / 30f
-        val p = androidx.compose.ui.graphics.Path().apply {
-            moveTo(1f * s, 1f * s); lineTo(1f * s, 24f * s); lineTo(7f * s, 18f * s); lineTo(11f * s, 28f * s)
-            lineTo(15f * s, 26f * s); lineTo(11f * s, 17f * s); lineTo(19f * s, 17f * s); close()
-        }
-        drawPath(p, pal.acc)
-        drawPath(p, pal.ink, style = Stroke(2.2f * s, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-    }
-}
+private const val CURSOR_DP = 34
 
 /**
  * The trackpad surface. One finger moves the cursor and a quick tap clicks; two fingers scroll.
@@ -165,7 +194,7 @@ fun TrackpadPanel(modifier: Modifier = Modifier) {
                 },
         ) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Glyph(G.PAD, pal.soft, Modifier.size(40.u), shadow = false)
+                CursorIcon(Store.settings.cursor, Modifier.size(44.u))
                 Tx("TRACKPAD", 14f, pal.ink2, head = true)
                 Tx("TAP = CLICK · 2 FINGERS = SCROLL", 8f, pal.ink2, spacing = 1f)
             }

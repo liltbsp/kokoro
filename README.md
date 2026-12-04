@@ -94,6 +94,15 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
 
 ---
 
+## What's new in 0.7.1
+- **Trackpad cursors** (Settings → CURSOR): ARROW, HEART, KUNAI, KATANA, SPADE, SHURIKEN, all in your theme colors. CURSOR FROM FILE lets you use your own image. Each cursor clicks at its tip.
+- **Art roles**: box art is the big cover, the **icon** is what grid tiles show, the **hero** is the full-screen background, plus logos, screenshots, videos, GIFs and jingles. Auto-scrape now fetches icons and heroes too, and an icon is never used as the cover.
+- **Art picker**: the triggers (L2/R2) switch between box art, icon, hero, logo, video and the rest; L1/R1 page through the grid.
+- **Folder art grid**: system folders, collections and your own folders can show a grid of full-bleed icon art in your tile shape, with nothing on top. Set it everywhere with Settings → FOLDER VIEW, or per folder with X on its home tile → VIEW.
+- **KOKOBOARD shortcut**: L3 + R3 (configurable) pops the trackpad open from anywhere, sends an open keyboard to the other screen, or closes the trackpad. Needs TRACKPAD CLICKS on.
+- **KOKORO's Search uses KOKOBOARD**: same keys and look, built into the page. The d-pad picks keys, A types, X is space, Y is shift, B deletes, L1 switches to symbols, R1 or RESULTS jumps to the matches, and UP from the top row goes to the results.
+- **New themes**: GREENSCREEN (green) and SOFTSERVE (creme).
+
 ## What's new in 0.7
 - **KOKOBOARD**: KOKORO's own keyboard for every app, themed with your KOKORO palette.
   - It always opens on the bottom screen. TO TOP SCREEN / TO BOTTOM SCREEN moves it (SELECT on a controller).

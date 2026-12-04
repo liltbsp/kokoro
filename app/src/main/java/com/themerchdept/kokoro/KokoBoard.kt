@@ -94,11 +94,21 @@ class KokoBoardIME : InputMethodService() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
         KB.onKey(keyCode, event) || super.onKeyDown(keyCode, event)
 
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        KB.onKeyUp(keyCode) || super.onKeyUp(keyCode, event)
+
     fun hide() = requestHideSelf(0)
 }
 
 object KB {
     var ime: KokoBoardIME? = null
+
+    /** When set, the board types into KOKORO itself (e.g. the Search page) instead of another app. */
+    interface Sink { fun type(s: String); fun del(); fun clear(); fun enter() }
+    var local by mutableStateOf<Sink?>(null)
+    /** True while Android has the keyboard open for some app's text box (that always wins over [local]). */
+    private var imeOn by mutableStateOf(false)
+    private val sinkNow: Sink? get() = if (imeOn) null else local
 
     enum class Mode { ABC, SYM, SYM2, PAD }
     enum class Spot { TOP, BOTTOM }
@@ -125,6 +135,7 @@ object KB {
 
     // ------------------------------------------------------------ lifecycle
     fun start(info: EditorInfo, restarting: Boolean) {
+        imeOn = true
         padOnly = false
         if (!restarting) { spot = Spot.BOTTOM; mode = Mode.ABC; focusShown = false }
         val a = info.imeOptions and EditorInfo.IME_MASK_ACTION
@@ -161,6 +172,8 @@ object KB {
     }
 
     fun close() {
+        imeOn = false
+        holdJob?.cancel()
         panel.hide()
         Pointer.hide()
         inline = false
@@ -193,6 +206,16 @@ object KB {
         syncPointer()
     }
 
+    /** Controller shortcut: the board is up → send it to the other screen; trackpad up → close; otherwise open the trackpad. */
+    fun shortcut() {
+        when {
+            open && !padOnly -> toggleSpot()
+            padOnly -> close()
+            else -> openTrackpad()
+        }
+        Haptics.click()
+    }
+
     fun hideBoard() {
         if (padOnly) close() else ime?.hide()
     }
@@ -201,13 +224,14 @@ object KB {
     private fun ic() = ime?.currentInputConnection
 
     private fun autoShift() {
-        if (shift == 2) return
+        if (shift == 2 || sinkNow != null) return
         val before = ic()?.getTextBeforeCursor(2, 0)?.toString() ?: ""
         shift = if (before.isEmpty() || before.endsWith(". ") || before.endsWith("\n")) 1 else 0
     }
 
     fun type(s: String) {
         val out = if (shift > 0 && s.length == 1 && s[0].isLetter()) s.uppercase() else s
+        sinkNow?.let { it.type(out); if (shift == 1) shift = 0; feedback(); return }
         ic()?.commitText(out, 1)
         if (shift == 1) shift = 0
         if (s == " ") autoShift()
@@ -215,6 +239,7 @@ object KB {
     }
 
     fun backspace() {
+        sinkNow?.let { it.del(); feedback(); return }
         val ic = ic() ?: return
         val sel = ic.getSelectedText(0)
         if (!sel.isNullOrEmpty()) ic.commitText("", 1) else ime?.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
@@ -222,6 +247,7 @@ object KB {
     }
 
     fun enter() {
+        sinkNow?.let { it.enter(); return }
         val ic = ic() ?: return
         if (action != EditorInfo.IME_ACTION_NONE) ic.performEditorAction(action) else ime?.sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
         feedback()
@@ -249,7 +275,15 @@ object KB {
     private fun row(s: String) = s.map { K(it.toString(), it.toString()) }
 
     fun rows(): List<List<K>> {
-        val bottom = listOf(
+        val sink = sinkNow
+        val bottom = if (sink != null) listOf(
+            K(if (mode == Mode.ABC) "?123" else "ABC", w = 1.5f, kind = 1) { switchMode(if (mode == Mode.ABC) Mode.SYM else Mode.ABC) },
+            K("CLEAR", w = 1.5f, kind = 1) { sink.clear(); feedback() },
+            K("-", "-"),
+            K("SPACE", " ", w = 4.2f),
+            K("'", "'"),
+            K("RESULTS", w = 2.1f, kind = 2) { enter() },
+        ) else listOf(
             K(if (mode == Mode.ABC) "?123" else "ABC", w = 1.5f, kind = 1) { switchMode(if (mode == Mode.ABC) Mode.SYM else Mode.ABC) },
             K("◀", w = 1f, kind = 1) { arrow(true) },
             K(",", ","),
@@ -300,6 +334,19 @@ object KB {
         val b = if (nin) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
         val x = if (nin) KeyEvent.KEYCODE_BUTTON_Y else KeyEvent.KEYCODE_BUTTON_X
         val y = if (nin) KeyEvent.KEYCODE_BUTTON_X else KeyEvent.KEYCODE_BUTTON_Y
+        // Holding B: one delete now, then after half a second keep deleting until it's let go.
+        if (code == b) {
+            if (e.repeatCount == 0) {
+                backspace()
+                holdJob?.cancel()
+                holdJob = AppState.scope.launch {
+                    delay(500)
+                    while (true) { backspace(); delay(55) }
+                }
+            }
+            return true
+        }
+        if (e.repeatCount > 0 && code !in setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) return true
         val r = rows()
         fun clampCol() { fc = fc.coerceIn(0, r[fr].lastIndex) }
         when (code) {
@@ -308,7 +355,6 @@ object KB {
             KeyEvent.KEYCODE_DPAD_LEFT -> { focusShown = true; fc = (fc - 1).mod(r[fr].size); Haptics.tick() }
             KeyEvent.KEYCODE_DPAD_RIGHT -> { focusShown = true; fc = (fc + 1).mod(r[fr].size); Haptics.tick() }
             a -> { focusShown = true; clampCol(); press(r[fr][fc]) }
-            b -> backspace()
             x -> type(" ")
             y -> shiftTap()
             KeyEvent.KEYCODE_BUTTON_L1 -> arrow(true)
@@ -317,6 +363,47 @@ object KB {
             KeyEvent.KEYCODE_BUTTON_SELECT -> toggleSpot()
             KeyEvent.KEYCODE_BUTTON_L2 -> switchMode(if (mode == Mode.ABC) Mode.SYM else Mode.ABC)
             KeyEvent.KEYCODE_BUTTON_R2 -> switchMode(if (mode == Mode.PAD) Mode.ABC else Mode.PAD)
+            else -> return false
+        }
+        return true
+    }
+
+    private var holdJob: kotlinx.coroutines.Job? = null
+
+    fun onKeyUp(code: Int): Boolean {
+        if (!open || padOnly) return false
+        val b = if (Store.settings.nintendo) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
+        if (code == b) { holdJob?.cancel(); holdJob = null; return true }
+        return false
+    }
+
+    // ------------------------------------------------------------ embedded in KOKORO
+    /** KOKOBOARD inside a KOKORO page, typing into [sink]. [focused] shows the controller cursor. */
+    @Composable
+    fun Embedded(sink: Sink, focused: Boolean, modifier: Modifier = Modifier) {
+        androidx.compose.runtime.DisposableEffect(sink) {
+            local = sink
+            if (mode == Mode.PAD) mode = Mode.ABC
+            onDispose { if (local === sink) local = null }
+        }
+        androidx.compose.runtime.SideEffect { focusShown = focused }
+        Box(modifier) { if (local != null) Board() }
+    }
+
+    /** Controller navigation for the embedded board. Returns false when UP leaves the top row (caller decides). */
+    fun localAct(a: Act): Boolean {
+        val r = rows()
+        fun clampCol() { fc = fc.coerceIn(0, r[fr].lastIndex) }
+        fr = fr.coerceIn(0, r.lastIndex); clampCol()
+        when (a) {
+            Act.UP -> { if (fr == 0) return false; fr--; clampCol(); Sfx.play(Sfx.S.NAV) }
+            Act.DOWN -> if (fr < r.lastIndex) { fr++; clampCol(); Sfx.play(Sfx.S.NAV) }
+            Act.LEFT -> { fc = (fc - 1).mod(r[fr].size); Sfx.play(Sfx.S.NAV) }
+            Act.RIGHT -> { fc = (fc + 1).mod(r[fr].size); Sfx.play(Sfx.S.NAV) }
+            Act.A -> press(r[fr][fc])
+            Act.X -> type(" ")
+            Act.Y -> shiftTap()
+            Act.L1 -> switchMode(if (mode == Mode.ABC) Mode.SYM else Mode.ABC)
             else -> return false
         }
         return true
@@ -345,10 +432,12 @@ object KB {
                     ModeChip("ABC", mode == Mode.ABC) { switchMode(Mode.ABC) }
                     ModeChip("?123", mode == Mode.SYM || mode == Mode.SYM2) { switchMode(Mode.SYM) }
                 }
-                ModeChip("TRACKPAD", mode == Mode.PAD) { if (!padOnly) switchMode(if (mode == Mode.PAD) Mode.ABC else Mode.PAD) }
+                val embedded = sinkNow != null
+                if (!embedded) ModeChip("TRACKPAD", mode == Mode.PAD) { if (!padOnly) switchMode(if (mode == Mode.PAD) Mode.ABC else Mode.PAD) }
                 Spacer(Modifier.weight(1f))
-                if (!inline && Screens.bottom() != null) ModeChip(if (spot == Spot.BOTTOM) "TO TOP SCREEN" else "TO BOTTOM SCREEN", false) { toggleSpot() }
-                ModeChip("HIDE", false) { hideBoard() }
+                if (embedded) ModeChip(when (shift) { 2 -> "CAPS"; 1 -> "SHIFT"; else -> "abc" }, shift > 0) { shiftTap() }
+                if (!embedded && !inline && Screens.bottom() != null) ModeChip(if (spot == Spot.BOTTOM) "TO TOP SCREEN" else "TO BOTTOM SCREEN", false) { toggleSpot() }
+                if (!embedded) ModeChip("HIDE", false) { hideBoard() }
             }
             if (mode == Mode.PAD) {
                 TrackpadPanel(Modifier.weight(1f))
@@ -392,7 +481,7 @@ object KB {
                         coroutineScope {
                             val j = launch {
                                 if (!repeat) return@launch
-                                delay(380)
+                                delay(500)
                                 while (true) { press(k); delay(55) }
                             }
                             tryAwaitRelease()

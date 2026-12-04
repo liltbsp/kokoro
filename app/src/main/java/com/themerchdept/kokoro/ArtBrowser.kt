@@ -114,8 +114,10 @@ object ArtBrowser {
             v.audio || "jingle" in t || "audio" in t || "sound" in t || "music" in t -> Scraper.T.JINGLE
             v.video || "video" in t -> Scraper.T.VIDEO
             v.animated || "gif" in t || "animated" in t -> Scraper.T.GIF
+            "icon" in t -> Scraper.T.ICON
+            "hero" in t || "fanart" in t || "background" in t -> Scraper.T.HERO
             "logo" in t || "wheel" in t || "marquee" in t -> Scraper.T.LOGO
-            "screen" in t || "snap" in t || "hero" in t || "fanart" in t || "background" in t || "title" in t -> Scraper.T.SNAP
+            "screen" in t || "snap" in t || "title" in t -> Scraper.T.SNAP
             else -> Scraper.T.BOX
         }
     }
@@ -123,6 +125,7 @@ object ArtBrowser {
     private fun slotName(s: Scraper.T) = when (s) {
         Scraper.T.BOX -> "COVER"; Scraper.T.SNAP, Scraper.T.TITLE -> "SCREENSHOT"; Scraper.T.LOGO -> "LOGO"; Scraper.T.VIDEO -> "VIDEO"
         Scraper.T.GIF -> "GIF"; Scraper.T.JINGLE -> "JINGLE"
+        Scraper.T.ICON -> "GRID ICON"; Scraper.T.HERO -> "BACKGROUND"
     }
 
     fun useLabel(): String {
@@ -151,8 +154,9 @@ object ArtBrowser {
         if (loading) return
         val n = types.size
         when (a) {
-            Act.L1 -> if (n > 1) { tab = (tab - 1).mod(n); Sfx.play(Sfx.S.TOGGLE) }
-            Act.R1 -> if (n > 1) { tab = (tab + 1).mod(n); Sfx.play(Sfx.S.TOGGLE) }
+            // triggers flip between box art / logo / hero / icon / video...; bumpers page through the grid
+            Act.L2 -> if (n > 1) { tab = (tab - 1).mod(n); Sfx.play(Sfx.S.TOGGLE); Haptics.tick() }
+            Act.R2 -> if (n > 1) { tab = (tab + 1).mod(n); Sfx.play(Sfx.S.TOGGLE); Haptics.tick() }
             Act.A -> apply(false)
             Act.Y -> selected()?.let { v -> if (v.audio) { Jingle.preview(v.url); AppState.toast("PLAYING PREVIEW") } else apply(true) }
             else -> AppState.move(key(), items().size, COLS, a, PER)
@@ -179,13 +183,13 @@ object ArtBrowser {
                         else -> {
                             // asset-type tabs
                             Row(horizontalArrangement = Arrangement.spacedBy(6.u), verticalAlignment = Alignment.CenterVertically) {
-                                Tx("L1", 8f, pal.ink2, head = true)
+                                Tx("L2", 8f, pal.ink2, head = true)
                                 types.forEachIndexed { i, t ->
                                     Box(Modifier.tap("arttab$i") { tab = i; Sfx.play(Sfx.S.TOGGLE) }) {
                                         Chip(t.replace('_', ' ').uppercase() + " ${groups[t]?.size ?: 0}", if (i == tab) pal.acc else pal.surf, 9f)
                                     }
                                 }
-                                Tx("R1", 8f, pal.ink2, head = true)
+                                Tx("R2", 8f, pal.ink2, head = true)
                             }
                             val list = items()
                             val idx = AppState.cursor(key()).coerceIn(0, (list.size - 1).coerceAtLeast(0))

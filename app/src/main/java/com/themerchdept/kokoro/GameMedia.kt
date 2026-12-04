@@ -66,7 +66,8 @@ fun rememberGif(game: Game?): File? =
 /** The game's own art, huge and faint, behind the whole showcase. */
 @Composable
 fun BoxScope.GameWallpaper(game: Game, alpha: Float = 0.30f) {
-    val img = rememberArt(game, Art.Kind.SHOT) ?: rememberArt(game, Art.Kind.COVER) ?: return
+    // hero art is made for backgrounds; fall back to a screenshot, then the cover
+    val img = rememberArt(game, Art.Kind.HERO) ?: rememberArt(game, Art.Kind.SHOT) ?: rememberArt(game, Art.Kind.COVER) ?: return
     Image(img, null, contentScale = ContentScale.Crop, alpha = alpha, modifier = Modifier.fillMaxSize())
 }
 

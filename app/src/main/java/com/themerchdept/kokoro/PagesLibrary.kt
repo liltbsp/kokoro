@@ -432,7 +432,7 @@ object GamesPage {
     fun startSort(p: Page.Games) {
         if (!sortable(p)) { AppState.error("THIS LIST SORTS ITSELF"); return }
         val list = games(p)
-        Sorter.start(p.key, p.key, list.map { it.id }, 1, AppState.cursor(p.key).coerceIn(0, (list.size - 1).coerceAtLeast(0)))
+        Sorter.start(p.key, p.key, list.map { it.id }, if (Folders.artGrid(p.col)) GridSize.cols else 1, AppState.cursor(p.key).coerceIn(0, (list.size - 1).coerceAtLeast(0)))
     }
 
     fun selected(p: Page.Games): Game? {
@@ -443,8 +443,12 @@ object GamesPage {
 
     fun onAct(p: Page.Games, a: Act): Boolean {
         val list = games(p)
-        val mapped = when (a) { Act.LEFT -> Act.L1; Act.RIGHT -> Act.R1; else -> a }
-        if (AppState.move(p.key, list.size, 1, mapped, PER)) return true
+        if (Folders.artGrid(p.col)) {
+            if (AppState.move(p.key, list.size, GridSize.cols, a, GridSize.per)) return true
+        } else {
+            val mapped = when (a) { Act.LEFT -> Act.L1; Act.RIGHT -> Act.R1; else -> a }
+            if (AppState.move(p.key, list.size, 1, mapped, PER)) return true
+        }
         val g = selected(p) ?: return false
         return when (a) {
             Act.A -> { AppState.launchGame(g); true }
@@ -471,6 +475,7 @@ object GamesPage {
             }
             return
         }
+        if (Folders.artGrid(p.col)) { ArtGrid(p, list); return }
         val idx = AppState.cursor(p.key).coerceIn(0, list.lastIndex)
         val page = idx / PER
         val pages = (list.size + PER - 1) / PER
@@ -511,6 +516,43 @@ object GamesPage {
                 }
             }
             }
+            }
+        }
+    }
+
+    /** Grid mode: every game's icon art (box art if there's no icon) filling the theme's tile shape. */
+    @Composable
+    private fun ArtGrid(p: Page.Games, list: List<Game>) {
+        val pal = LocalPal.current
+        val cols = GridSize.cols
+        val per = GridSize.per
+        val idx = AppState.cursor(p.key).coerceIn(0, list.lastIndex)
+        val page = idx / per
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.u)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Chip(Library.collectionTitle(p.col), pal.acc, 11f, head = true)
+                Spacer(Modifier.width(8.u))
+                Tx("${idx + 1} / ${list.size}", 10f, pal.ink2, spacing = 1f)
+                Spacer(Modifier.weight(1f))
+                PagerChip(page, (list.size + per - 1) / per)
+            }
+            PageSlide(page, Modifier.weight(1f).fillMaxWidth()) { pg ->
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.u)) {
+                    for (r in 0 until GridSize.rows) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u)) {
+                        for (c in 0 until cols) {
+                            val i = pg * per + r * cols + c
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                list.getOrNull(i)?.let { g ->
+                                    val img = rememberArt(g, Art.Kind.ICON) ?: rememberArt(g, Art.Kind.COVER)
+                                    ArtTile("game:" + g.id, i == idx, img, g.title,
+                                        Modifier.sortable(i, Sorter.isHeld(p.key, i), start = { AppState.setCursor(p.key, i); startSort(p) }) {
+                                            if (AppState.cursor(p.key) == i) AppState.launchGame(g) else { AppState.setCursor(p.key, i); Sfx.play(Sfx.S.NAV) }
+                                        })
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

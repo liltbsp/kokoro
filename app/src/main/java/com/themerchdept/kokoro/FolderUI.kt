@@ -158,6 +158,15 @@ object FolderPage {
         Box(Modifier.fillMaxSize().sortable(i, Sorter.isHeld(p.key, i), start = { AppState.setCursor(p.key, i); startSort(p) }) {
             if (AppState.cursor(p.key) == i) open(item) else { AppState.setCursor(p.key, i); Sfx.play(Sfx.S.NAV) }
         }) {
+            if (Folders.artGrid(f.key)) {
+                // art grid: icon art (or the app icon) filling the tile shape, nothing on top
+                val img = when (item) {
+                    is FItem.GameItem -> rememberArt(item.game, Art.Kind.ICON) ?: rememberArt(item.game, Art.Kind.COVER)
+                    is FItem.AppItem -> AppsRepo.icon(item.app)
+                }
+                ArtTile(item.key, sel, img, when (item) { is FItem.GameItem -> item.game.title; is FItem.AppItem -> item.app.label })
+                return@Box
+            }
             ShapedTile(item.key, sel, fill, cut = 12f, stroke = 1.8f, shadow = 3f) { round ->
                 when (item) {
                     is FItem.GameItem -> {
@@ -326,6 +335,10 @@ object TileMenu {
             out += TRow("NAME CONTAINS", { f.rule.query.ifEmpty { "ANY" }.uppercase().take(12) }, press = {
                 AppState.prompt("ONLY GAMES WHOSE NAME CONTAINS", f.rule.query) { q -> Folders.update(f.id) { it.copy(rule = it.rule.copy(query = q.trim())) } }
             })
+        }
+        if (f != null || k.startsWith("sys:") || k in setOf("fav", "recent", "top")) {
+            val views = listOf("DEFAULT", if (f != null) "LABELLED" else "LIST", "ART GRID")
+            out += TRow("VIEW", { views[st.view.coerceIn(0, 2)] }, change = { d -> Folders.setStyle(k) { it.copy(view = (it.view + d).mod(3)) } })
         }
         out += TRow("RESET LOOK", press = { Folders.setStyle(k) { TileStyle() }; Sfx.play(Sfx.S.BACK); AppState.toast("TILE RESET") })
         if (f != null) out += TRow("DELETE FOLDER", { if (armedDelete) "PRESS A AGAIN" else "" }, press = {
