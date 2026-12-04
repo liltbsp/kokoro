@@ -215,7 +215,7 @@ fun ConsoleImage(res: Int, alpha: Float = 0.0f, modifier: Modifier = Modifier.fi
     Image(
         painterResource(res), contentDescription = null,
         contentScale = ContentScale.Fit,
-        colorFilter = ColorFilter.tint(tint ?: if (dark) pal.surf else pal.ink),
+        colorFilter = ColorFilter.tint(tint ?: if (dark) (if (pal.surf.luminance() > 0.5f) pal.surf else pal.ink) else pal.ink),
         alpha = if (alpha > 0f) alpha else if (dark) 0.30f else 0.16f,
         modifier = modifier,
     )
