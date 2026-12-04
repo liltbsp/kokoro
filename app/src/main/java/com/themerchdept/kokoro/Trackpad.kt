@@ -1,6 +1,9 @@
 package com.themerchdept.kokoro
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.graphics.Path
@@ -34,7 +37,30 @@ import kotlin.math.abs
 
 /** Taps / long-presses / scrolls wherever the trackpad cursor points (any display). */
 class KokoPointerService : AccessibilityService() {
-    override fun onServiceConnected() { instance = this }
+    private var watch: kotlinx.coroutines.Job? = null
+
+    override fun onServiceConnected() {
+        instance = this
+        // Only sit in the middle of controller input when the KOKOBOARD shortcut is on and no game is
+        // running. Key filtering makes Android wait on KOKORO for every button press, so during play it
+        // stays out of the way entirely.
+        watch?.cancel()
+        watch = AppState.scope.launch {
+            androidx.compose.runtime.snapshotFlow { Store.settings.kbShortcut != 0 && AppState.nowPlaying == null }
+                .distinctUntilChanged()
+                .collect { filter -> setKeyFilter(filter) }
+        }
+    }
+
+    private fun setKeyFilter(on: Boolean) {
+        runCatching {
+            val info = serviceInfo ?: return
+            val f = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+            val want = if (on) info.flags or f else info.flags and f.inv()
+            if (want != info.flags) { info.flags = want; serviceInfo = info }
+            if (!on) { down.clear(); swallowed.clear() }
+        }
+    }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
 
     private val down = HashSet<Int>()
@@ -68,7 +94,7 @@ class KokoPointerService : AccessibilityService() {
         return false
     }
     override fun onInterrupt() {}
-    override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
+    override fun onDestroy() { watch?.cancel(); if (instance === this) instance = null; super.onDestroy() }
     override fun onUnbind(intent: Intent?): Boolean { if (instance === this) instance = null; return super.onUnbind(intent) }
 
     private fun gesture(display: Int, path: Path, ms: Long) {
