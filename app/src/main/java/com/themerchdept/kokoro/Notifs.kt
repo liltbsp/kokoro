@@ -15,6 +15,10 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -252,22 +256,47 @@ object Notifs {
     @Composable
     fun Center() {
         val pal = LocalPal.current
-        Box(Modifier.fillMaxSize()) {
-            Dim()
-            Panel(Modifier.fillMaxSize().padding(12.u), fill = pal.field, cut = 16f, stroke = 2.4f, shadow = 6f) {
-                Column(Modifier.fillMaxSize().padding(14.u), verticalArrangement = Arrangement.spacedBy(7.u)) {
+        // slides in from the right edge; drag it back to the right to close
+        val slide = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        androidx.compose.runtime.LaunchedEffect(Unit) { slide.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 500f)) }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wPx = with(androidx.compose.ui.platform.LocalDensity.current) { (maxWidth * 0.8f).toPx() }
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - slide.value }) { Dim() }
+            Box(Modifier.fillMaxSize().tap("ndim") { close() })
+            Panel(
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.8f).padding(vertical = 8.u)
+                    .graphicsLayer { translationX = slide.value * wPx }
+                    .pointerInput(Unit) {
+                        var drag = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { drag = 0f },
+                            onHorizontalDrag = { ch, d ->
+                                ch.consume()
+                                drag = (drag + d).coerceAtLeast(0f)
+                                scope.launch { slide.snapTo(drag / wPx) }
+                            },
+                            onDragEnd = {
+                                if (drag > wPx * 0.3f) scope.launch { slide.animateTo(1f, androidx.compose.animation.core.tween(160)); close() }
+                                else scope.launch { slide.animateTo(0f, androidx.compose.animation.core.spring()) }
+                            },
+                        )
+                    },
+                fill = pal.field, cut = 16f, stroke = 2.4f, shadow = 6f,
+            ) {
+                Column(Modifier.fillMaxSize().padding(12.u), verticalArrangement = Arrangement.spacedBy(6.u)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Glyph(G.BELL, pal.acc, Modifier.size(22.u))
-                        Spacer(Modifier.width(8.u))
-                        Chip("NOTIFICATIONS", pal.acc, 11f, head = true)
-                        Spacer(Modifier.width(8.u))
-                        Tx("${items.size}", 11f, pal.ink2)
+                        Glyph(G.BELL, pal.acc, Modifier.size(20.u))
+                        Spacer(Modifier.width(6.u))
+                        Chip("NOTIFICATIONS", pal.acc, 10f, head = true)
+                        Spacer(Modifier.width(6.u))
+                        Tx("${items.size}", 10f, pal.ink2)
                         Spacer(Modifier.weight(1f))
-                        Box(Modifier.tap("nclose") { close() }) { KeyBadge("B", 20f) }
+                        if (items.any { it.clearable }) Box(Modifier.tap("nclearall") { clearAll() }) { Chip("CLEAR ALL", pal.surf, 8.5f) }
                     }
                     val list = items
                     if (list.isEmpty()) {
-                        Box(Modifier.weight(1f).fillMaxWidth()) { Notice(G.BELL, "ALL CLEAR", "Nothing new. Notifications from every app land here.") }
+                        Box(Modifier.weight(1f).fillMaxWidth()) { Notice(G.BELL, "ALL CLEAR", "Nothing new. Swipe in from the right edge any time.") }
                     } else {
                         val i0 = idx.coerceIn(0, list.lastIndex)
                         val page = i0 / PER
@@ -276,19 +305,51 @@ object Notifs {
                                 for (r in 0 until PER) {
                                     val i = pg * PER + r
                                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                                        list.getOrNull(i)?.let { n -> NRow(n, i == i0, Modifier.tap("n" + n.key) { if (idx == i) launch(n) else idx = i }) }
+                                        list.getOrNull(i)?.let { n ->
+                                            androidx.compose.runtime.key(n.key) { SwipeRow(n, i == i0) { if (idx == i) launch(n) else idx = i } }
+                                        }
                                     }
                                 }
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.u)) {
-                            Hint("A", "OPEN"); Hint("X", "CLEAR"); Hint("Y", "CLEAR ALL")
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.u)) {
+                            Hint("A", "OPEN"); Hint("X", "CLEAR")
+                            Tx("SWIPE A ROW TO CLEAR", 8f, pal.ink2, spacing = 1f)
                             Spacer(Modifier.weight(1f))
                             PagerChip(page, (list.size + PER - 1) / PER)
                         }
                     }
                 }
             }
+        }
+    }
+
+    /** A notification you can fling sideways to clear (it springs back if it can't be cleared). */
+    @Composable
+    private fun SwipeRow(n: NItem, sel: Boolean, onTap: () -> Unit) {
+        val off = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val w = with(androidx.compose.ui.platform.LocalDensity.current) { maxWidth.toPx() }
+            NRow(n, sel, Modifier
+                .graphicsLayer { translationX = off.value; alpha = 1f - (kotlin.math.abs(off.value) / w).coerceIn(0f, 0.9f) }
+                .pointerInput(n.key) {
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { ch, d -> ch.consume(); scope.launch { off.snapTo(off.value + d) } },
+                        onDragEnd = {
+                            if (kotlin.math.abs(off.value) > w * 0.35f && n.clearable) {
+                                scope.launch {
+                                    off.animateTo(if (off.value > 0) w else -w, androidx.compose.animation.core.tween(140))
+                                    dismiss(n)
+                                }
+                            } else {
+                                if (!n.clearable && kotlin.math.abs(off.value) > w * 0.35f) AppState.error("THIS ONE CAN'T BE CLEARED")
+                                scope.launch { off.animateTo(0f, androidx.compose.animation.core.spring()) }
+                            }
+                        },
+                    )
+                }
+                .tap("n" + n.key) { onTap() })
         }
     }
 
