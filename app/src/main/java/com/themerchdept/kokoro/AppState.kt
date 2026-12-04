@@ -269,6 +269,7 @@ object AppState {
         var text by mutableStateOf(initial)
     }
     var textPrompt by mutableStateOf<TextPrompt?>(null)
+    private var lastStart = 0L
 
     fun prompt(title: String, initial: String = "", onDone: (String) -> Unit) {
         quick = false
@@ -357,6 +358,21 @@ object AppState {
                 else -> KB.localAct(a)
             }
             return
+        }
+        // double-tap START: straight to KOKORO's settings from anywhere
+        if (a == Act.START) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastStart < 380) {
+                lastStart = 0
+                quick = false; menuGame = null; appMenu = null; dockFocus = -1
+                if (TileMenu.isOpen) TileMenu.close()
+                if (FolderPicker.isOpen) FolderPicker.close()
+                ArtBrowser.dismiss(); Notifs.dismissCenter()
+                if (page != Page.Config) push(Page.Config)
+                Sfx.play(Sfx.S.SELECT)
+                return
+            }
+            lastStart = now
         }
         if (ArtBrowser.isOpen) { ArtBrowser.onAct(a); return }
         if (Notifs.open) { Notifs.onAct(a); return }
