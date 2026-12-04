@@ -169,6 +169,7 @@ object Store {
         names.forEach { (k, v) -> o.put(k, v) }
         prefs.edit().putString("names", o.toString()).apply()
         if (key.startsWith("game:") || (key.startsWith("app:") && key.removePrefix("app:") in gameApps)) Library.renamed()
+        if (key.startsWith("game:")) Scraper.forgetMiss(key.removePrefix("game:"))
     }
 
     /** Hidden apps ("app:pkg/activity") and games (game id). */
