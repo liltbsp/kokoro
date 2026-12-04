@@ -82,6 +82,14 @@ object Thor {
         private set
     var gpuTemp by mutableFloatStateOf(0f)
         private set
+    /** GPU busy %, clock in MHz. */
+    var gpuLoad by mutableFloatStateOf(0f)
+        private set
+    var gpuMhz by mutableIntStateOf(0)
+        private set
+    /** Power in watts going out of (or, charging, into) the battery. */
+    var watts by mutableFloatStateOf(0f)
+        private set
     var ramUsed by mutableFloatStateOf(0f)
         private set
     var ramTotal by mutableFloatStateOf(0f)
@@ -125,6 +133,12 @@ object Thor {
             battery = lvl * 100 / scale
             charging = b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
             batTemp = b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f
+            val mv = b.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0).toFloat()
+            val raw = ctx.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+            if (raw != Int.MIN_VALUE && mv > 0) {
+                val amps = kotlin.math.abs(raw.toFloat()).let { if (it > 20_000f) it / 1_000_000f else it / 1000f }
+                watts = amps * (if (mv > 100f) mv / 1000f else mv)
+            }
         }
         val mi = ActivityManager.MemoryInfo()
         ctx.getSystemService(ActivityManager::class.java).getMemoryInfo(mi)
@@ -149,17 +163,26 @@ object Thor {
     private var lastDump = 0L
 
     private fun readTemps() {
-        val lines = runCatching {
-            File("/sys/class/thermal").listFiles()?.filter { it.name.startsWith("thermal_zone") }?.mapNotNull { z ->
-                val t = File(z, "type").readText().trim()
-                val v = File(z, "temp").readText().trim()
-                "$t $v"
-            }
-        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: run {
+        fun direct(): List<String>? = runCatching {
+            val zones = File("/sys/class/thermal").listFiles()?.filter { it.name.startsWith("thermal_zone") }?.mapNotNull { z ->
+                "${File(z, "type").readText().trim()} ${File(z, "temp").readText().trim()}"
+            } ?: emptyList()
+            val kgsl = File("/sys/class/kgsl/kgsl-3d0")
+            zones + listOf(
+                "gpubusy " + File(kgsl, "gpu_busy_percentage").readText().trim(),
+                "gpuclk " + File(kgsl, "gpuclk").readText().trim(),
+            )
+        }.getOrNull()?.takeIf { it.size > 2 }
+        val lines = direct() ?: run {
             if (helper && SystemClock.uptimeMillis() - lastDump > 2500) {
                 lastDump = SystemClock.uptimeMillis()
                 val f = tempFile.absolutePath
-                PServer.runNow("for z in /sys/class/thermal/thermal_zone*; do echo \"$(cat \$z/type) $(cat \$z/temp)\"; done > $f; chmod 644 $f")
+                PServer.script(
+                    "for z in /sys/class/thermal/thermal_zone*; do echo \"$(cat \$z/type) $(cat \$z/temp)\"; done > $f\n" +
+                        "echo \"gpubusy $(cat /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage)\" >> $f\n" +
+                        "echo \"gpuclk $(cat /sys/class/kgsl/kgsl-3d0/gpuclk)\" >> $f\n" +
+                        "chmod 644 $f",
+                )
             }
             runCatching { tempFile.readLines() }.getOrNull() ?: emptyList()
         }
@@ -168,8 +191,12 @@ object Thor {
             if (p.size < 2 || !p[0].lowercase().startsWith(prefix)) null
             else p[1].toFloatOrNull()?.let { if (it > 1000f) it / 1000f else it }
         }.filter { it in 1f..150f }.maxOrNull() ?: 0f
+        fun value(key: String): Float? = lines.firstOrNull { it.startsWith("$key ") }
+            ?.removePrefix("$key ")?.trim()?.split(" ", "%")?.firstOrNull()?.toFloatOrNull()
         cpuTemp = maxOf("cpu")
         gpuTemp = maxOf("gpu")
+        gpuLoad = value("gpubusy")?.coerceIn(0f, 100f) ?: gpuLoad
+        gpuMhz = value("gpuclk")?.let { (it / 1_000_000f).toInt() } ?: gpuMhz
     }
 
     // ---- hardware controls ----
@@ -256,16 +283,57 @@ object Thor {
         }
     }
 
-    /** Captures the top screen (where the game is) to Pictures/Screenshots. */
-    fun screenshot() {
+    val shotNames = listOf("TOP SCREEN", "BOTTOM SCREEN", "BOTH SCREENS")
+
+    /** Captures the top, bottom or both screens to Pictures/Screenshots (both = one image, top above bottom). */
+    fun screenshot(which: Int = Store.settings.shotTarget) {
         val dir = File(Environment.getExternalStorageDirectory(), "Pictures/Screenshots")
-        val f = File(dir, "KOKORO_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".png")
+        val stamp = "KOKORO_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val top = File(dir, "$stamp${if (which == 2) "_top" else ""}.png")
+        val bot = File(dir, "$stamp${if (which == 2) "_bottom" else ""}.png")
+        val wantTop = which != 1
+        val wantBot = which != 0
         AppState.scope.launch {
-            if (!PServer.run("mkdir -p ${dir.absolutePath}; screencap -p ${f.absolutePath}")) { AppState.error("SCREENSHOTS NEED THE THOR'S HELPER"); return@launch }
-            delay(1500)
-            MediaScannerConnection.scanFile(ctx, arrayOf(f.absolutePath), arrayOf("image/png"), null)
+            val ok = PServer.script(
+                """
+                mkdir -p ${dir.absolutePath}
+                set -- ${'$'}(dumpsys SurfaceFlinger --display-id 2>/dev/null | awk '/^Display/{print ${'$'}2}')
+                ${if (wantTop) "if [ -n \"${'$'}1\" ]; then screencap -d ${'$'}1 -p ${top.absolutePath}; else screencap -p ${top.absolutePath}; fi" else ""}
+                ${if (wantBot) "[ -n \"${'$'}2\" ] && screencap -d ${'$'}2 -p ${bot.absolutePath}" else ""}
+                chmod 666 ${top.absolutePath} ${bot.absolutePath} 2>/dev/null
+                """.trimIndent()
+            )
+            if (!ok) { AppState.error("SCREENSHOTS NEED THE THOR'S HELPER"); return@launch }
+            // wait for the files to land
+            var tries = 0
+            while (tries++ < 20 && ((wantTop && !top.isFile) || (wantBot && !bot.isFile))) delay(300)
+            delay(300)
+            val out: File? = withContext(Dispatchers.IO) {
+                when {
+                    which == 2 && top.isFile && bot.isFile -> runCatching {
+                        val a = android.graphics.BitmapFactory.decodeFile(top.absolutePath)
+                        val b = android.graphics.BitmapFactory.decodeFile(bot.absolutePath)
+                        val w = maxOf(a.width, b.width)
+                        val merged = android.graphics.Bitmap.createBitmap(w, a.height + b.height, android.graphics.Bitmap.Config.ARGB_8888)
+                        android.graphics.Canvas(merged).apply {
+                            drawColor(android.graphics.Color.BLACK)
+                            drawBitmap(a, ((w - a.width) / 2).toFloat(), 0f, null)
+                            drawBitmap(b, ((w - b.width) / 2).toFloat(), a.height.toFloat(), null)
+                        }
+                        val f = File(dir, "$stamp.png")
+                        f.outputStream().use { merged.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                        top.delete(); bot.delete()
+                        f
+                    }.getOrNull() ?: top.takeIf { it.isFile }
+                    wantTop && top.isFile -> top
+                    wantBot && bot.isFile -> bot
+                    else -> null
+                }
+            }
+            if (out == null) { AppState.error(if (which == 1) "COULDN'T CAPTURE THE BOTTOM SCREEN" else "SCREENSHOT FAILED"); return@launch }
+            MediaScannerConnection.scanFile(ctx, arrayOf(out.absolutePath), arrayOf("image/png"), null)
             Sfx.play(Sfx.S.FAVE)
-            AppState.toast("SCREENSHOT SAVED")
+            AppState.toast("SCREENSHOT SAVED · ${shotNames[which]}")
         }
     }
 
@@ -344,33 +412,24 @@ object Thor {
         }
     }
 
-    // ---- pausing AYN's stock menu so only KOKOMANAGER answers the button ----
+    // ---- switching AYN's stock menu off so only KOKOMANAGER answers the button ----
+    /** True while AYN's own menu app is switched off. */
+    fun stockOff(): Boolean = runCatching {
+        ctx.packageManager.getApplicationEnabledSetting(STOCK) >= android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+    }.getOrDefault(false)
+
+    /**
+     * On: switches AYN's menu app off (Android keeps it installed, just disabled) and stops it.
+     * Off: switches it back on and starts it again. Pausing it in memory wasn't enough: it came back.
+     */
     fun takeOver(on: Boolean) {
         AppState.scope.launch(Dispatchers.IO) {
-            if (!PServer.available) return@launch
-            if (on) PServer.script(
-                """
-                P=$STOCK
-                p=${'$'}(pidof ${'$'}P)
-                if [ -n "${'$'}p" ] && grep -q 'stopped' /proc/${'$'}p/status; then exit 0; fi
-                pm disable $STOCK_SERVICE
-                am force-stop ${'$'}P
-                sleep 3
-                p=${'$'}(pidof ${'$'}P)
-                [ -n "${'$'}p" ] && kill -STOP ${'$'}p
-                pm enable $STOCK_SERVICE
-                """.trimIndent()
-            ) else PServer.script(
-                """
-                P=$STOCK
-                pm enable $STOCK_SERVICE
-                p=${'$'}(pidof ${'$'}P)
-                [ -n "${'$'}p" ] && kill -CONT ${'$'}p
-                am force-stop ${'$'}P
-                sleep 1
-                am start-foreground-service -n $STOCK_SERVICE || am startservice -n $STOCK_SERVICE
-                """.trimIndent()
-            )
+            if (on && stockOff()) return@launch
+            if (!PServer.available) { withContext(Dispatchers.Main) { AppState.error("THE THOR'S HELPER ISN'T ANSWERING") }; return@launch }
+            if (on) PServer.runNow("pm disable-user --user 0 $STOCK; am force-stop $STOCK")
+            else PServer.runNow("pm enable $STOCK; am start-foreground-service -n $STOCK_SERVICE || am startservice -n $STOCK_SERVICE")
+            delay(1500)
+            if (on && !stockOff()) withContext(Dispatchers.Main) { AppState.error("COULDN'T SWITCH AYN'S MENU OFF") }
         }
     }
 
