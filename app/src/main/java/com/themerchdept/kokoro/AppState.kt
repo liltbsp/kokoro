@@ -246,6 +246,19 @@ object AppState {
         AppsRepo.launch(ctx, app, null)?.let { error(it) }
     }
 
+    /** Closes KOKORO's process and opens it fresh. */
+    fun restart() {
+        val ctx = activityRef?.get() ?: App.instance
+        Sfx.play(Sfx.S.SELECT)
+        runCatching { KokoManager.hide() }
+        val home = android.content.ComponentName(ctx, MainActivity::class.java)
+        scope.launch {
+            delay(250)
+            runCatching { ctx.startActivity(android.content.Intent.makeRestartActivityTask(home)) }
+            Runtime.getRuntime().exit(0)
+        }
+    }
+
     fun openSystemSettings() {
         val ctx = activityRef?.get() ?: App.instance
         runCatching {
