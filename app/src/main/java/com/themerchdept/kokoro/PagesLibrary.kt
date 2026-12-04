@@ -242,7 +242,7 @@ object HomePage {
         Box(Modifier.fillMaxSize().sortable(i, held, start = { AppState.setCursor("home", i); startSort() }) {
             if (AppState.cursor("home") == i) t.open() else { AppState.setCursor("home", i); Sfx.play(Sfx.S.NAV) }
         }) {
-            val st = Folders.style(t.key)
+            val st = Folders.style(t.key).let { if (t.app != null && t.app.id in Store.iconFull) it.copy(showIcon = false) else it }
             val label = st.title.ifEmpty { t.label }
             val glyph = glyphByName(st.glyph) ?: t.glyph
             if (t.game != null) {
@@ -252,7 +252,7 @@ object HomePage {
                 return@Box
             }
             // with custom art the tile frames it exactly like a game cover: plain surface band (accent when selected), same cut and inset
-            val artOn = st.activeArt.isNotEmpty() && java.io.File(st.activeArt).isFile
+            val artOn = (t.app != null && t.app.id in Store.iconFull) || (st.activeArt.isNotEmpty() && java.io.File(st.activeArt).isFile)
             val tileFill = if (artOn) (if (sel) pal.acc else pal.surf) else fill
             ShapedTile(t.key, sel, tileFill, cut = if (artOn) 12f else 14f, stroke = 2f, shadow = if (artOn) 3f else 4f) { round ->
                 t.app?.let { with(Notifs) { Dot(it.pkg) } }
@@ -314,16 +314,18 @@ object HomePage {
             Row(Modifier.fillMaxSize()) {
                 // big tile
                 Box(Modifier.fillMaxHeight().aspectRatio(0.92f).padding(top = 10.u, bottom = 40.u, end = 26.u)) {
-                    val st = Folders.style(t.key)
+                    val st = Folders.style(t.key).let { if (t.app != null && t.app.id in Store.iconFull) it.copy(showIcon = false) else it }
                     val glyph = glyphByName(st.glyph) ?: t.glyph
-                    val artOn = st.activeArt.isNotEmpty() && java.io.File(st.activeArt).isFile
+                    val appFull = t.app != null && t.app.id in Store.iconFull
+                    val artOn = appFull || (st.activeArt.isNotEmpty() && java.io.File(st.activeArt).isFile)
                     // with art: same frame as game covers and app images (plain surface band, even bevel)
                     // with art: exactly the game cover's frame (same cut, keyline, shadow and bevel)
                     val bigCut = if (artOn) 22f else 26f
                     Panel(Modifier.fillMaxSize().tap("bigtile") { t.open() }, fill = if (artOn) pal.surf else fill, cut = bigCut,
                         stroke = if (artOn) 2.4f else 3f, shadow = if (artOn) 7f else 10f) {
                         val hasArt = artOn
-                        if (artOn) Box(Modifier.matchParentSize().bevelled(bigCut)) { TileArt(st) }
+                        if (appFull) AppsRepo.bigIcon(t.app!!)?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().bevelled(bigCut)) }
+                        else if (artOn) Box(Modifier.matchParentSize().bevelled(bigCut)) { TileArt(st) }
                         if (!hasArt) Tx("%02d".format(idx + 1), 18f, pal.on(fill), head = true, modifier = Modifier.align(Alignment.TopStart).padding(16.u))
                         if (st.showIcon) Box(Modifier.align(Alignment.Center)) {
                             if (t.app != null) {
