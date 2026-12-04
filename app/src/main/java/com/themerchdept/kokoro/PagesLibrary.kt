@@ -561,7 +561,7 @@ object GamesPage {
     @Composable
     private fun GameMedia(g: Game, shot: ImageBitmap?, modifier: Modifier) {
         val pal = LocalPal.current
-        val video = remember(g.id, Art.version) { Art.findVideo(g) }
+        val video = remember(g.id, Art.version, Perf.lite) { if (Perf.lite) null else Art.findVideo(g) }
         var playing by remember(g.id, Art.version) { mutableStateOf(false) }
         Panel(modifier.tap("media") { GameMenu.open(g) }, fill = pal.ink, cut = 14f, stroke = 2.4f, shadow = 7f) {
             val clip = Modifier.fillMaxSize().padding(3.u).clip(SoftChamfer(12.u, 11.u))

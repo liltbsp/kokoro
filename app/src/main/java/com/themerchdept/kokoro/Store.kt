@@ -51,13 +51,19 @@ data class Settings(
     val artGrid: Boolean = false,
     /** Controller shortcut for KOKOBOARD/trackpad: 0 off, 1 L3+R3, 2 SELECT+L3, 3 SELECT+R3. */
     val kbShortcut: Int = 1,
+    /** Free KOKORO's memory and go quiet while a game runs. */
+    val lowRam: Boolean = false,
+    /** Keep KOKORO light all the time: small caches, no video, GIFs or background motion. */
+    val alwaysLite: Boolean = false,
+    /** Bottom screen during play: 0 full Now Playing, 1 minimal, 2 off (black). */
+    val npScreen: Int = 0,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("palette", palette); put("swap", swap); put("gameDisplay", gameDisplay)
         put("nintendo", nintendo); put("sounds", sounds); put("bgm", bgm); put("romsRoot", romsRoot)
         put("loader", loader); put("ambient", ambient)
         put("shape", shape); put("launchSpeed", launchSpeed); put("bootAnim", bootAnim)
-        put("haptics", haptics); put("autoScrape", autoScrape); put("gridSize", gridSize); put("notifPopups", notifPopups); put("jingleMode", jingleMode); put("wallpaper", wallpaper); put("trackSpeed", trackSpeed); put("cursor", cursor); put("artGrid", artGrid); put("kbShortcut", kbShortcut)
+        put("haptics", haptics); put("autoScrape", autoScrape); put("gridSize", gridSize); put("notifPopups", notifPopups); put("jingleMode", jingleMode); put("wallpaper", wallpaper); put("trackSpeed", trackSpeed); put("cursor", cursor); put("artGrid", artGrid); put("kbShortcut", kbShortcut); put("lowRam", lowRam); put("alwaysLite", alwaysLite); put("npScreen", npScreen)
         put("emuFor", JSONObject().apply { emuFor.forEach { (k, v) -> put(k, v) } })
     }
 
@@ -89,6 +95,9 @@ data class Settings(
                 cursor = o.optInt("cursor", 0),
                 artGrid = o.optBoolean("artGrid", false),
                 kbShortcut = o.optInt("kbShortcut", 1),
+                lowRam = o.optBoolean("lowRam", false),
+                alwaysLite = o.optBoolean("alwaysLite", false),
+                npScreen = o.optInt("npScreen", 0),
             )
         }
     }

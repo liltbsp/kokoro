@@ -401,6 +401,10 @@ fun LaunchOverlay(big: Boolean) {
 @Composable
 private fun BoxScope.NowPlaying(g: Game) {
     val pal = LocalPal.current
+    when (Perf.npScreen) {
+        2 -> { NowPlayingOff(); return }
+        1 -> { NowPlayingMinimal(g); return }
+    }
     val gif = rememberGif(g)
     val art = rememberArt(g, Art.Kind.COVER)
     var secs by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(0L) }
@@ -427,6 +431,34 @@ private fun BoxScope.NowPlaying(g: Game) {
             Spacer(Modifier.width(14.u))
             Chip("TAP TO RETURN", pal.surf, 9f, modifier = Modifier.tap("np") { AppState.nowPlaying = null })
         }
+    }
+}
+
+/** OFF: pure black (AMOLED pixels off). A tap shows how to get back for a few seconds. */
+@Composable
+private fun BoxScope.NowPlayingOff() {
+    var hint by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(hint) { if (hint) { kotlinx.coroutines.delay(3000); hint = false } }
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).tap("npoff") { if (hint) AppState.nowPlaying = null else hint = true })
+    if (hint) Tx("TAP AGAIN TO RETURN TO KOKORO", 12f, androidx.compose.ui.graphics.Color(0xFF555555), modifier = Modifier.align(Alignment.Center))
+}
+
+/** MINIMAL: near-black, game name and minutes played, nothing moving. */
+@Composable
+private fun BoxScope.NowPlayingMinimal(g: Game) {
+    val pal = LocalPal.current
+    var mins by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    androidx.compose.runtime.LaunchedEffect(g.id) {
+        while (true) {
+            mins = (System.currentTimeMillis() - AppState.nowPlayingSince) / 60000
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF070707)).tap("npmin") { AppState.nowPlaying = null })
+    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+        Tx(g.title.uppercase(), 22f, pal.acc, head = true, maxLines = 1)
+        Spacer(Modifier.height(6.u))
+        Tx("%d:%02d PLAYED · TAP TO RETURN".format(mins / 60, mins % 60), 11f, androidx.compose.ui.graphics.Color(0xFF777777), spacing = 1.5f)
     }
 }
 

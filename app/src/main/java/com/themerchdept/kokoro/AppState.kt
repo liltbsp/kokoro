@@ -206,7 +206,7 @@ object AppState {
     fun launchGame(g: Game) {
         if (launching != null) return
         Haptics.click()
-        Jingle.onLaunch(g)
+        if (!Store.settings.lowRam) Jingle.onLaunch(g)
         val fixed = Store.settings.loader
         loaderKind = if (fixed in Loaders.names.indices) fixed else {
             var k: Int
@@ -228,6 +228,7 @@ object AppState {
                 Store.startSession(g)
                 nowPlaying = g
                 nowPlayingSince = System.currentTimeMillis()
+                Perf.onGameStart()
             } else error(err)
             delay(250)
             launching = null

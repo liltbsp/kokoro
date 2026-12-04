@@ -219,6 +219,10 @@ object Art {
 
     private val mem = object : LruCache<String, ImageBitmap>(40) {}
 
+    /** Drops cached pictures (they reload from disk when needed). */
+    fun trim() { mem.evictAll() }
+    fun setLite(lite: Boolean) { mem.resize(if (lite) 12 else 40) }
+
     /** Bumped whenever art on disk changes so on-screen images reload. */
     var version by mutableIntStateOf(0)
         private set

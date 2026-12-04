@@ -43,6 +43,12 @@ class App : Application() {
         Sfx.init(this)
         AppState.palette = Palettes.byId(Store.settings.palette)
         Library.loadCache(this)
+        Perf.applyLite()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        Perf.onTrim(level)
     }
 
     companion object {

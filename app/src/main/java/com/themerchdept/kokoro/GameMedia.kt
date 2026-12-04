@@ -61,11 +61,12 @@ fun AnimatedArt(file: File, modifier: Modifier = Modifier) {
 
 @Composable
 fun rememberGif(game: Game?): File? =
-    produceState<File?>(null, game?.id, Art.version) { value = game?.let { withContext(Dispatchers.IO) { Extras.gif(it) } } }.value
+    produceState<File?>(null, game?.id, Art.version, Perf.lite) { value = if (Perf.lite) null else game?.let { withContext(Dispatchers.IO) { Extras.gif(it) } } }.value
 
 /** The game's own art, huge and faint, behind the whole showcase. */
 @Composable
 fun BoxScope.GameWallpaper(game: Game, alpha: Float = 0.30f) {
+    if (Perf.lite) return
     // hero art is made for backgrounds; fall back to a screenshot, then the cover
     val img = rememberArt(game, Art.Kind.HERO) ?: rememberArt(game, Art.Kind.SHOT) ?: rememberArt(game, Art.Kind.COVER) ?: return
     Image(img, null, contentScale = ContentScale.Crop, alpha = alpha, modifier = Modifier.fillMaxSize())

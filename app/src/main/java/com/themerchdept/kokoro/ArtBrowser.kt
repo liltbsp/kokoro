@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
 /** Small cache of images pulled straight from the web (iiDB thumbnails and previews). */
 object Remote {
     private val mem = object : LruCache<String, ImageBitmap>(48) {}
+    fun trim() { mem.evictAll() }
 
     suspend fun load(url: String, maxPx: Int): ImageBitmap? = withContext(Dispatchers.IO) {
         if (url.isEmpty()) return@withContext null

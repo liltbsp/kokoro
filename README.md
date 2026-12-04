@@ -94,6 +94,13 @@ To add or fix an emulator, edit `Emulators.kt` (the profile) and `Systems.kt` (w
 
 ---
 
+## What's new in 0.7.4
+- **LOW RAM MODE** (Settings → GAMES): for heavy games.
+  - When a game starts, KOKORO drops its cached art, iiDB thumbnails, players and sounds, stops all background motion, and keeps the bottom screen MINIMAL or OFF.
+  - It also hands memory back whenever Android says it's running low.
+- **NOW PLAYING SCREEN**: FULL (GIF and wallpaper), MINIMAL (near-black text, nothing moving) or OFF (pure black, so AMOLED pixels are off; tap twice to return).
+- **ALWAYS LITE**: run KOKORO light all the time, with a smaller art cache and no video previews, GIFs, wallpaper or background motion.
+
 ## What's new in 0.7.3
 - **Settings in tabs**: LOOK, GAMES, ART, CONTROLS, KOKOBOARD and SYSTEM. Flip between them with L2/R2, a sideways swipe, or by tapping a tab.
 - **TREAT AS A GAME**: X on any app → TREAT AS A GAME. It moves into an ANDROID GAMES system folder and gets everything a game gets:

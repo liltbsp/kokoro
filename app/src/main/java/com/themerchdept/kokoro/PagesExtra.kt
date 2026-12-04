@@ -305,7 +305,7 @@ object ConfigPage {
     /** Settings are grouped into tabs; L2/R2 or a sideways swipe flips between them. */
     private val tabs = listOf(
         "LOOK" to listOf("THEME", "TILE SHAPE", "ICONS PER PAGE", "FOLDER VIEW", "GAME WALLPAPER", "AMBIENT MOTION", "LOADING SCREEN", "LAUNCH SPEED", "BOOT ANIMATION"),
-        "GAMES" to listOf("GAMES OPEN ON", "EMULATORS", "ROM FOLDER", "RESCAN LIBRARY", "GAME JINGLES", "HIDDEN ITEMS"),
+        "GAMES" to listOf("GAMES OPEN ON", "EMULATORS", "ROM FOLDER", "RESCAN LIBRARY", "LOW RAM MODE", "NOW PLAYING SCREEN", "ALWAYS LITE", "GAME JINGLES", "HIDDEN ITEMS"),
         "ART" to listOf("IIDB API KEY", "IIDB CHECK", "AUTO ART FOR NEW GAMES", "SCRAPE MISSING ART", "REDO COVERS (NO BANNERS)"),
         "CONTROLS" to listOf("BUTTON LAYOUT", "SWAP SCREENS", "HAPTICS", "UI SOUNDS", "LAUNCHER MUSIC"),
         "KOKOBOARD" to listOf("KOKOBOARD", "KEYBOARD SHORTCUT", "TRACKPAD CLICKS", "TRACKPAD SPEED", "CURSOR", "CURSOR FROM FILE"),
@@ -369,6 +369,12 @@ object ConfigPage {
                     Store.update { it.copy(gridSize = (it.gridSize + d).mod(GridSize.sizes.size)) }
                     AppState.setCursor("home", 0); AppState.setCursor("apps", 0)
                 }),
+            Opt("LOW RAM MODE", "For heavy games. When a game starts, KOKORO drops its cached art, players and sounds, stops all motion and keeps the bottom screen minimal (or off). Everything reloads when you come back.",
+                { if (Store.settings.lowRam) "ON" else "OFF" }, change = { Store.update { it.copy(lowRam = !it.lowRam) } }),
+            Opt("NOW PLAYING SCREEN", "What the bottom screen shows while you play. MINIMAL is near-black text that never animates; OFF is pure black (AMOLED pixels off). Low RAM mode uses at least MINIMAL.",
+                { listOf("FULL", "MINIMAL", "OFF")[Store.settings.npScreen.coerceIn(0, 2)] }, change = { d -> Store.update { it.copy(npScreen = (it.npScreen + d).mod(3)) } }),
+            Opt("ALWAYS LITE", "Run KOKORO light all the time: smaller art cache, no video previews, GIFs, wallpaper or background motion. Most headroom, plainer looks.",
+                { if (Store.settings.alwaysLite) "ON" else "OFF" }, change = { Store.update { it.copy(alwaysLite = !it.alwaysLite) }; Perf.applyLite(); Perf.release() }),
             Opt("FOLDER VIEW", "How system folders, collections and your folders show games: a list, or a grid of full-bleed icon art in your tile shape. Each folder can override this (X on its home tile → VIEW).",
                 { if (Store.settings.artGrid) "ART GRID" else "LIST" }, change = { Store.update { it.copy(artGrid = !it.artGrid) } }),
             Opt("TILE SHAPE", "Shape of the tiles on Home, Apps and Badges. RANDOM gives every tile its own shape (it stays put).",

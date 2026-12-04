@@ -65,7 +65,7 @@ fun DrawScope.starPath(cx: Float, cy: Float, r: Float, inner: Float = 0.45f): Pa
  */
 @Composable
 fun BoxScope.Ambient(grid: Boolean) {
-    if (!Store.settings.ambient) return
+    if (!Store.settings.ambient || Perf.lite) return
     val pal = LocalPal.current
     val tr = rememberInfiniteTransition(label = "ambient")
     val slow by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(11000, easing = LinearEasing)), label = "slow")
@@ -151,6 +151,7 @@ fun BoxScope.Ambient(grid: Boolean) {
  */
 @Composable
 fun BoxScope.Backdrop() {
+    if (Perf.lite) return
     val pal = LocalPal.current
     val tr = rememberInfiniteTransition(label = "backdrop")
     // Kept as State and only read inside draw/graphicsLayer lambdas, so the frame clock
