@@ -65,6 +65,25 @@ object AppsRepo {
         return IconFx.apply(app.id, path ?: "", base)
     }
 
+    private val bigCache = HashMap<String, ImageBitmap?>()
+
+    /** A large copy of the app's icon (custom one if set) for filling a whole tile, in its ICON LOOK. */
+    fun bigIcon(app: AppEntry): ImageBitmap? {
+        val path = Store.appIcons[app.id]
+        val src = path ?: ("pm:" + app.id)
+        val base = bigCache.getOrPut(src) {
+            runCatching {
+                if (path != null) android.graphics.BitmapFactory.decodeFile(path)?.asImageBitmap()
+                else {
+                    val d = App.instance.packageManager.getActivityIcon(ComponentName(app.pkg, app.activity))
+                    val out = android.graphics.Bitmap.createBitmap(384, 384, android.graphics.Bitmap.Config.ARGB_8888)
+                    d.setBounds(0, 0, 384, 384); d.draw(android.graphics.Canvas(out)); out.asImageBitmap()
+                }
+            }.getOrNull()
+        } ?: return icon(app)
+        return IconFx.apply(app.id, "$src#big", base)
+    }
+
     /** Apps in the user's custom order. */
     fun ordered(): List<AppEntry> = Store.ordered("apps", apps.filter { !Store.isHidden("app:" + it.id) }) { it.id }
 
