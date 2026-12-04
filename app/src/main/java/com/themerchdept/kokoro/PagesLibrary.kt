@@ -251,9 +251,12 @@ object HomePage {
                 if (held) Chip("MOVE", pal.ink, 9f, modifier = Modifier.align(Alignment.TopCenter).offset(0.u, (-10).u))
                 return@Box
             }
-            ShapedTile(t.key, sel, fill, stroke = 2f, shadow = 4f) { round ->
+            // with custom art the tile frames it exactly like a game cover: plain surface band (accent when selected), same cut and inset
+            val artOn = st.activeArt.isNotEmpty() && java.io.File(st.activeArt).isFile
+            val tileFill = if (artOn) (if (sel) pal.acc else pal.surf) else fill
+            ShapedTile(t.key, sel, tileFill, cut = if (artOn) 12f else 14f, stroke = 2f, shadow = if (artOn) 3f else 4f) { round ->
                 t.app?.let { with(Notifs) { Dot(it.pkg) } }
-                val hasArt = TileArtInset(t.key, st, 14f)
+                val hasArt = artOn && TileArtInset(t.key, st, 12f)
                 // system folders get their hardware drawing as a faint backdrop
                 if (!hasArt && t.key.startsWith("sys:")) ConsoleArt.res(t.key.removePrefix("sys:"))?.let { r ->
                     ConsoleImage(r, alpha = 0.26f, tint = fg, modifier = Modifier.matchParentSize().padding(if (round) 14.u else 6.u))
