@@ -318,9 +318,12 @@ object HomePage {
                     val glyph = glyphByName(st.glyph) ?: t.glyph
                     val artOn = st.activeArt.isNotEmpty() && java.io.File(st.activeArt).isFile
                     // with art: same frame as game covers and app images (plain surface band, even bevel)
-                    Panel(Modifier.fillMaxSize().tap("bigtile") { t.open() }, fill = if (artOn) pal.surf else fill, cut = 26f, stroke = 3f, shadow = 10f) {
+                    // with art: exactly the game cover's frame (same cut, keyline, shadow and bevel)
+                    val bigCut = if (artOn) 22f else 26f
+                    Panel(Modifier.fillMaxSize().tap("bigtile") { t.open() }, fill = if (artOn) pal.surf else fill, cut = bigCut,
+                        stroke = if (artOn) 2.4f else 3f, shadow = if (artOn) 7f else 10f) {
                         val hasArt = artOn
-                        if (artOn) Box(Modifier.matchParentSize().bevelled(26f)) { TileArt(st) }
+                        if (artOn) Box(Modifier.matchParentSize().bevelled(bigCut)) { TileArt(st) }
                         if (!hasArt) Tx("%02d".format(idx + 1), 18f, pal.on(fill), head = true, modifier = Modifier.align(Alignment.TopStart).padding(16.u))
                         if (st.showIcon) Box(Modifier.align(Alignment.Center)) {
                             if (t.app != null) {
