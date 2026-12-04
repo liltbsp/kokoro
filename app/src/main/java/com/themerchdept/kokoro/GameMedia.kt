@@ -14,6 +14,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,9 +44,13 @@ object Extras {
     fun jingle(game: Game): File? = find(game, listOf("media/jingles", "media/sounds", "media/audio"), audioExts)
 }
 
-/** Frameless animated image (GIF / animated WebP), loops forever. Static images just show. */
+/**
+ * Frameless animated image (GIF / animated WebP), looping forever; static images just show.
+ * Drawn by Compose itself (not an Android View), so clips, shapes, fades and scaling apply to it
+ * exactly like any other picture. [crop] fills the box (cutting edges) instead of fitting inside it.
+ */
 @Composable
-fun AnimatedArt(file: File, modifier: Modifier = Modifier) {
+fun AnimatedArt(file: File, modifier: Modifier = Modifier, crop: Boolean = false) {
     val d = produceState<Drawable?>(null, file.absolutePath, Art.version) {
         value = withContext(Dispatchers.IO) {
             runCatching { ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) }.getOrNull()
@@ -52,11 +60,27 @@ fun AnimatedArt(file: File, modifier: Modifier = Modifier) {
         (d as? AnimatedImageDrawable)?.apply { repeatCount = AnimatedImageDrawable.REPEAT_INFINITE; start() }
         onDispose { (d as? AnimatedImageDrawable)?.stop() }
     }
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = false } },
-        update = { it.setImageDrawable(d) },
-    )
+    // tick every frame while animated so the canvas redraws the drawable's current frame
+    var tick by androidx.compose.runtime.remember(d) { androidx.compose.runtime.mutableLongStateOf(0L) }
+    if (d is AnimatedImageDrawable) androidx.compose.runtime.LaunchedEffect(d) {
+        while (true) androidx.compose.runtime.withFrameNanos { tick = it }
+    }
+    androidx.compose.foundation.Canvas(modifier) {
+        tick // read so each frame invalidates the draw
+        val iw = d.intrinsicWidth.coerceAtLeast(1).toFloat()
+        val ih = d.intrinsicHeight.coerceAtLeast(1).toFloat()
+        val k = if (crop) maxOf(size.width / iw, size.height / ih) else minOf(size.width / iw, size.height / ih)
+        val w = iw * k
+        val h = ih * k
+        val l = ((size.width - w) / 2f).toInt()
+        val t = ((size.height - h) / 2f).toInt()
+        d.setBounds(l, t, l + w.toInt(), t + h.toInt())
+        drawIntoCanvas { c ->
+            if (crop) { c.save(); c.clipRect(0f, 0f, size.width, size.height) }
+            d.draw(c.nativeCanvas)
+            if (crop) c.restore()
+        }
+    }
 }
 
 @Composable
