@@ -129,8 +129,14 @@ object KokoManager {
         else -> listOf(
             Item("CLUSTERTUNE", { ClusterTune.status.ifEmpty { (ClusterTune.current ?: "◀ ▶ PROFILE").uppercase() } },
                 change = { d -> ClusterTune.step(d) }, press = { ClusterTune.step(1) }, needsHelper = false),
-            Item("PROTON\nVPN", { "" }, press = { ProtonVpn.press() }, needsHelper = false, on = { ProtonVpn.connected }, button = true),
-            Item("BLIP", { "" }, press = { hide(); Shortcuts.open("net.blip.android", "BLIP") }, needsHelper = false, button = true),
+            Item("PROTON\nVPN", { if (ProtonVpn.connected) "CONNECTED" else "NOT CONNECTED" }, press = { ProtonVpn.press() }, needsHelper = false, on = { ProtonVpn.connected }, button = true),
+            Item("BLIP OPENS", { if (Store.settings.blipBackground) "BEHIND KOKOMANAGER" else "ON ITS OWN" },
+                change = { Store.update { it.copy(blipBackground = !it.blipBackground) } },
+                press = { Store.update { it.copy(blipBackground = !it.blipBackground) } }, needsHelper = false),
+            Item("BLIP", { if (Store.settings.blipBackground) "STAYS OPEN" else "" }, press = {
+                if (Store.settings.blipBackground) { Shortcuts.open("net.blip.android", "BLIP"); AppState.toast("BLIP OPENED IN BACKGROUND") }
+                else { hide(); Shortcuts.open("net.blip.android", "BLIP") }
+            }, needsHelper = false, button = true),
             Item("BIFROST", { "" }, press = { hide(); Shortcuts.open(Bifrost.PKG, "BIFROST") }, needsHelper = false, on = { Bifrost.active.isNotEmpty() }, button = true),
             Item("CLUSTER\nTUNE", { "" }, press = { hide(); ClusterTune.open() }, needsHelper = false, button = true),
             Item("SYSTEM\nSETTINGS", { "" }, press = { hide(); Shortcuts.systemSettings() }, needsHelper = false, button = true),
@@ -197,6 +203,7 @@ object KokoManager {
             Sfx.play(Sfx.S.SELECT)
             AppState.scope.launch { Thor.refresh(); ClusterTune.refresh() }
             Bifrost.refresh(); ProtonVpn.refresh()
+            if (Store.settings.kokoManager) Thor.takeOver(true)
         }.onFailure { hide() }
     }
 
@@ -258,7 +265,7 @@ object KokoManager {
     private fun Body() {
         val pal = LocalPal.current
         LaunchedEffect(Unit) {
-            while (true) { clock = System.currentTimeMillis(); Thor.refresh(); delay(2000) }
+            while (true) { clock = System.currentTimeMillis(); Thor.refresh(); ProtonVpn.refresh(); delay(2000) }
         }
         val enter by animateFloatAsState(if (open) 1f else 0f, tween(220), label = "kmIn")
         Box(Modifier.fillMaxSize().background(pal.field).graphicsLayer { alpha = enter; translationY = (1f - enter) * 40f }) {
