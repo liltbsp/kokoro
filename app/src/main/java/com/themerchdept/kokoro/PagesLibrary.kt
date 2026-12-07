@@ -648,6 +648,7 @@ object GamesPage {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.u), verticalAlignment = Alignment.CenterVertically) {
                         Chip(sys?.code ?: "?", pal.acc, 12f, head = true)
                         Chip(sys?.name ?: "", pal.surf, 10f)
+                        if (!isApp) Chip(if (emu?.mode == LaunchMode.RETROARCH) "${emu?.name ?: "NO EMULATOR"} · ${sys?.core?.uppercase() ?: ""}" else emu?.name ?: "NO EMULATOR", pal.surf, 9f)
                         if (Store.isFav(g.id)) Glyph(G.STAR, pal.acc, Modifier.size(22.u))
                     }
                     Spacer(Modifier.height(14.u))
@@ -665,7 +666,6 @@ object GamesPage {
                             Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 4.u, vertical = 6.u), contentAlignment = Alignment.Center) {
                                 rememberArt(g, Art.Kind.LOGO)?.let { FloatingLogo(it, Modifier.fillMaxSize()) }
                             }
-                            Chip(if (isApp) "ANDROID GAME" else (emu?.name ?: "NO EMULATOR") + (if (emu?.mode == LaunchMode.RETROARCH) " · ${sys?.core?.uppercase() ?: ""}" else ""), if (installed) pal.surf else pal.ink, 9f)
                             if (!installed) Tx("NOT INSTALLED · X TO CHANGE", 8f, pal.acc, spacing = 1f)
                             Panel(Modifier.tap("play") { AppState.launchGame(g) }, fill = pal.acc, stroke = 2.6f, shadow = 7f, shape = Pill) {
                                 Row(Modifier.padding(horizontal = 16.u, vertical = 9.u), verticalAlignment = Alignment.CenterVertically) {
