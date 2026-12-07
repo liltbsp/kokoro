@@ -92,6 +92,28 @@ object Thor {
         private set
     var ramUsed by mutableFloatStateOf(0f)
         private set
+    // ---- extra detail for KOKOMANAGER's monitor cards ----
+    var volts by mutableFloatStateOf(0f)
+        private set
+    /** Battery current in mA (positive). */
+    var milliamps by mutableIntStateOf(0)
+        private set
+    var batHealth by mutableStateOf("")
+        private set
+    var plugged by mutableStateOf("")
+        private set
+    /** Minutes to full while charging, -1 unknown. */
+    var toFullMin by mutableIntStateOf(-1)
+        private set
+    /** Current clock of each CPU core in MHz. */
+    var coreMhz by mutableStateOf<List<Int>>(emptyList())
+        private set
+    var gpuMaxMhz by mutableIntStateOf(0)
+        private set
+    var ramAvail by mutableFloatStateOf(0f)
+        private set
+    var lowMem by mutableStateOf(false)
+        private set
     var ramTotal by mutableFloatStateOf(0f)
         private set
     var volume by mutableIntStateOf(0)
@@ -135,15 +157,39 @@ object Thor {
             batTemp = b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f
             val mv = b.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0).toFloat()
             val raw = ctx.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+            volts = if (mv > 100f) mv / 1000f else mv
             if (raw != Int.MIN_VALUE && mv > 0) {
                 val amps = kotlin.math.abs(raw.toFloat()).let { if (it > 20_000f) it / 1_000_000f else it / 1000f }
-                watts = amps * (if (mv > 100f) mv / 1000f else mv)
+                watts = amps * volts
+                milliamps = (amps * 1000f).toInt()
             }
+            batHealth = when (b.getIntExtra(BatteryManager.EXTRA_HEALTH, 0)) {
+                BatteryManager.BATTERY_HEALTH_GOOD -> "GOOD"
+                BatteryManager.BATTERY_HEALTH_OVERHEAT -> "OVERHEATING"
+                BatteryManager.BATTERY_HEALTH_DEAD -> "DEAD"
+                BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "OVER VOLTAGE"
+                BatteryManager.BATTERY_HEALTH_COLD -> "COLD"
+                else -> "UNKNOWN"
+            }
+            plugged = when (b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)) {
+                BatteryManager.BATTERY_PLUGGED_AC -> "WALL"
+                BatteryManager.BATTERY_PLUGGED_USB -> "USB"
+                BatteryManager.BATTERY_PLUGGED_WIRELESS -> "WIRELESS"
+                0 -> "UNPLUGGED"
+                else -> "PLUGGED IN"
+            }
+            toFullMin = if (charging) ctx.getSystemService(BatteryManager::class.java).computeChargeTimeRemaining().let { if (it > 0) (it / 60_000).toInt() else -1 } else -1
         }
         val mi = ActivityManager.MemoryInfo()
         ctx.getSystemService(ActivityManager::class.java).getMemoryInfo(mi)
         ramTotal = mi.totalMem / 1_073_741_824f
         ramUsed = (mi.totalMem - mi.availMem) / 1_073_741_824f
+        ramAvail = mi.availMem / 1_073_741_824f
+        lowMem = mi.lowMemory
+        coreMhz = (0 until 16).mapNotNull { i ->
+            runCatching { File("/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq").readText().trim().toInt() / 1000 }.getOrNull()
+        }
+        if (gpuMaxMhz == 0) gpuMaxMhz = runCatching { File("/sys/class/kgsl/kgsl-3d0/max_gpuclk").readText().trim().toLong().let { (it / 1_000_000).toInt() } }.getOrDefault(0)
 
         val am = ctx.getSystemService(AudioManager::class.java)
         volume = am.getStreamVolume(AudioManager.STREAM_MUSIC)
