@@ -458,24 +458,64 @@ object Thor {
         }
     }
 
-    // ---- switching AYN's stock menu off so only KOKOMANAGER answers the button ----
-    /** True while AYN's own menu app is switched off. */
-    fun stockOff(): Boolean = runCatching {
-        ctx.packageManager.getApplicationEnabledSetting(STOCK) >= android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+    // ---- keeping AYN's stock menu asleep so only KOKOMANAGER answers the button ----
+    // AYN's menu app is left installed and enabled, but its process is frozen in memory (SIGSTOP) by a small
+    // watchdog running as root through the Thor's helper. The watchdog re-freezes it whenever Android restarts
+    // it, and thaws it and quits by itself if KOKORO goes away or you hand the button back.
+    private val freezeDir get() = ctx.cacheDir
+    private val freezeOn get() = File(freezeDir, "ayn-freeze.on")
+    private val freezePid get() = File(freezeDir, "ayn-freeze.pid")
+    private val freezeScript get() = File(freezeDir, "ayn-freeze.sh")
+    /** Only say it once per run: the AYN button retries the takeover on every press. */
+    private var warnedFreeze = false
+
+    /** True while the watchdog is running and AYN's menu is held asleep. */
+    fun stockOff(): Boolean = freezeOn.exists() && runCatching {
+        val pid = freezePid.readText().trim().toInt()
+        File("/proc/$pid").exists()
     }.getOrDefault(false)
 
+    private fun watchdog(): String {
+        val on = freezeOn.absolutePath
+        val pidf = freezePid.absolutePath
+        return """
+            |if [ -f $pidf ] && kill -0 ${'$'}(cat $pidf) 2>/dev/null; then exit 0; fi
+            |echo ${'$'}${'$'} > $pidf; chmod 644 $pidf
+            |pm enable $STOCK >/dev/null 2>&1
+            |while [ -f $on ] && pidof ${ctx.packageName} >/dev/null; do
+            |  for p in ${'$'}(pgrep -f $STOCK); do
+            |    st=${'$'}(cut -d' ' -f3 /proc/${'$'}p/stat 2>/dev/null)
+            |    [ "${'$'}st" != "T" ] && [ -n "${'$'}st" ] && kill -STOP ${'$'}p
+            |  done
+            |  sleep 1
+            |done
+            |for p in ${'$'}(pgrep -f $STOCK); do kill -CONT ${'$'}p; done
+            |rm -f $pidf
+            |""".trimMargin()
+    }
+
     /**
-     * On: switches AYN's menu app off (Android keeps it installed, just disabled) and stops it.
-     * Off: switches it back on and starts it again. Pausing it in memory wasn't enough: it came back.
+     * On: starts the watchdog that keeps AYN's menu frozen. Off: stops it, thaws AYN's menu and starts its
+     * service again. (Earlier builds switched the app off with `pm disable-user`; the watchdog switches it back on.)
      */
     fun takeOver(on: Boolean) {
         AppState.scope.launch(Dispatchers.IO) {
             if (on && stockOff()) return@launch
             if (!PServer.available) { withContext(Dispatchers.Main) { AppState.error("THE THOR'S HELPER ISN'T ANSWERING") }; return@launch }
-            if (on) PServer.runNow("pm disable-user --user 0 $STOCK; am force-stop $STOCK")
-            else PServer.runNow("pm enable $STOCK; am start-foreground-service -n $STOCK_SERVICE || am startservice -n $STOCK_SERVICE")
-            delay(1500)
-            if (on && !stockOff()) withContext(Dispatchers.Main) { AppState.error("COULDN'T SWITCH AYN'S MENU OFF") }
+            if (on) {
+                runCatching {
+                    freezeOn.writeText("1")
+                    freezeScript.writeText(watchdog() + "\n")
+                    freezeScript.setReadable(true, false); freezeDir.setExecutable(true, false)
+                }
+                PServer.runNow("setsid sh ${freezeScript.absolutePath} </dev/null >/dev/null 2>&1 &")
+                delay(2500)
+                if (!stockOff() && !warnedFreeze) { warnedFreeze = true; withContext(Dispatchers.Main) { AppState.error("COULDN'T PUT AYN'S MENU TO SLEEP") } }
+            } else {
+                freezeOn.delete()
+                delay(1500)
+                PServer.runNow("for p in \$(pgrep -f $STOCK); do kill -CONT \$p; done; pm enable $STOCK; am start-foreground-service -n $STOCK_SERVICE || am startservice -n $STOCK_SERVICE")
+            }
         }
     }
 
