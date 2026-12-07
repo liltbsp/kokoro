@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import kotlinx.coroutines.delay
@@ -59,6 +60,18 @@ object KokoManager {
     private var tab by mutableIntStateOf(0)
     private var idx by mutableIntStateOf(0)
     private var clock by mutableLongStateOf(System.currentTimeMillis())
+    /** Which monitor card the d-pad is on (-1 = down in the tab), and which one is opened up (-1 = none). */
+    private var statSel by mutableIntStateOf(-1)
+    private var detail by mutableIntStateOf(-1)
+    private val statNames = listOf("BATTERY", "CPU", "GPU", "POWER", "RAM")
+    /** The last few minutes of each monitor (one sample every 2 s), for the graph in the opened card. */
+    private val hist = List(5) { ArrayDeque<Float>() }
+    private const val HIST = 90
+
+    private fun sample() {
+        val v = listOf(Thor.battery.toFloat(), Thor.cpuTemp, Thor.gpuLoad, Thor.watts, if (Thor.ramTotal > 0) Thor.ramUsed / Thor.ramTotal * 100f else 0f)
+        v.forEachIndexed { i, x -> hist[i].addLast(x); while (hist[i].size > HIST) hist[i].removeFirst() }
+    }
 
     private var view: FrameLayout? = null
     private var wm: WindowManager? = null
@@ -76,23 +89,30 @@ object KokoManager {
         val on: (() -> Boolean)? = null,
         /** Shown as a tall quick button instead of a row. */
         val button: Boolean = false,
+        /** Colour for the value and bar when it needs your attention (null = theme colours). */
+        val tint: (() -> Color?)? = null,
     )
+
+    /** Hot (CPU at 70°C and up) and cool (fan at 60% and up). */
+    private val HOT = Color(0xFFE5484D)
+    private val COOL = Color(0xFF3B82F6)
 
     private fun cycle(list: List<Int>, cur: Int, d: Int): Int {
         val i = list.indexOf(cur).let { if (it < 0) 0 else it }
         return list[(i + d).mod(list.size)]
     }
 
-    private val tabs = listOf("POWER", "SCREEN", "QUICK", "APPS")
+    private val tabs = listOf("APPS", "POWER", "SCREEN", "QUICK")
 
     /** Rows first (things you adjust), then the tall quick buttons (on/off and one-press actions). */
     private fun items(t: Int): List<Item> = when (t) {
-        0 -> buildList {
+        1 -> buildList {
             add(Item("PERFORMANCE", { Thor.perfNames[Thor.perf] }, change = { d -> Thor.changePerf((Thor.perf + d).mod(3)) }, press = { Thor.changePerf((Thor.perf + 1) % 3) }))
             add(Item("FAN", { Thor.fanNames.getOrElse(Thor.fanModes.indexOf(Thor.fan)) { "SMART" } },
                 change = { d -> Thor.changeFan(cycle(Thor.fanModes, Thor.fan, d)) }, press = { Thor.changeFan(cycle(Thor.fanModes, Thor.fan, 1)) }))
             add(Item("FAN SPEED", { if (Thor.fan == 6) "${Thor.fanPct}%" else "${Thor.fanPct}% · SETS CUSTOM" },
-                change = { d -> Thor.changeFanPct(Thor.fanPct + d * 5) }, level = { (Thor.fanPct - 35) / 65f }))
+                change = { d -> Thor.changeFanPct(Thor.fanPct + d * 5) }, level = { (Thor.fanPct - 35) / 65f },
+                tint = { if (Thor.fanPct >= 60) COOL else null }))
             add(Item("POWER\nSEPARATION", { "" }, press = { Thor.changeDirect(!Thor.direct) }, on = { Thor.direct }, button = true))
             add(Item("CLEAN\nMEMORY", { "" }, press = { Thor.cleanMemory() }, needsHelper = false, button = true))
             val g = AppState.nowPlaying ?: Library.recent().maxByOrNull { Store.stat(it.id).last }
@@ -105,7 +125,7 @@ object KokoManager {
             add(Item("AUTO\nPROFILES", { "" }, press = { Store.update { it.copy(gameProfiles = !it.gameProfiles) } },
                 needsHelper = false, on = { Store.settings.gameProfiles }, button = true))
         }
-        1 -> listOf(
+        2 -> listOf(
             Item("BRIGHTNESS", { "${Thor.brightness * 100 / 255}%" }, change = { d -> Thor.changeBrightness(Thor.brightness + d * 13) }, level = { Thor.brightness / 255f }),
             Item("VOLUME", { "${Thor.volume} / ${Thor.volumeMax}" }, change = { d -> Thor.changeVolume(Thor.volume + d) }, level = { Thor.volume / Thor.volumeMax.coerceAtLeast(1).toFloat() }, needsHelper = false),
             if (Bifrost.installed) Item("STICK LIGHTS", {
@@ -116,7 +136,7 @@ object KokoManager {
                 change = { d -> Thor.changePad(cycle(Thor.padModes, Thor.pad, d)) }, press = { Thor.changePad(cycle(Thor.padModes, Thor.pad, 1)) }),
             Item("BOTTOM\nSCREEN OFF", { "" }, press = { Thor.changeBottomOff(true) }, on = { Thor.bottomOff }, button = true),
         )
-        2 -> listOf(
+        3 -> listOf(
             Item("AYN BUTTON", { if (Store.settings.kokoManager) "KOKOMANAGER" else "AYN MENU" }, change = { Thor.setManager(!Store.settings.kokoManager) }, press = { Thor.setManager(!Store.settings.kokoManager) }, needsHelper = false),
             Item("WI-FI", { "" }, press = { Thor.toggleWifi() }, on = { Thor.wifi }, button = true),
             Item("BLUETOOTH", { "" }, press = { Thor.toggleBluetooth() }, on = { Thor.bluetooth }, button = true),
@@ -130,13 +150,7 @@ object KokoManager {
             Item("CLUSTERTUNE", { ClusterTune.status.ifEmpty { (ClusterTune.current ?: "◀ ▶ PROFILE").uppercase() } },
                 change = { d -> ClusterTune.step(d) }, press = { ClusterTune.step(1) }, needsHelper = false),
             Item("PROTON\nVPN", { if (ProtonVpn.connected) "CONNECTED" else "NOT CONNECTED" }, press = { ProtonVpn.press() }, needsHelper = false, on = { ProtonVpn.connected }, button = true),
-            Item("BLIP OPENS", { if (Store.settings.blipBackground) "BEHIND KOKOMANAGER" else "ON ITS OWN" },
-                change = { Store.update { it.copy(blipBackground = !it.blipBackground) } },
-                press = { Store.update { it.copy(blipBackground = !it.blipBackground) } }, needsHelper = false),
-            Item("BLIP", { if (Store.settings.blipBackground) "STAYS OPEN" else "" }, press = {
-                if (Store.settings.blipBackground) { Shortcuts.open("net.blip.android", "BLIP"); AppState.toast("BLIP OPENED IN BACKGROUND") }
-                else { hide(); Shortcuts.open("net.blip.android", "BLIP") }
-            }, needsHelper = false, button = true),
+            Item("BLIP", { "OPENS BEHIND" }, press = { Shortcuts.openBehind("net.blip.android", "BLIP"); AppState.toast("BLIP IS OPEN BEHIND KOKORO") }, needsHelper = false, button = true),
             Item("BIFROST", { "" }, press = { hide(); Shortcuts.open(Bifrost.PKG, "BIFROST") }, needsHelper = false, on = { Bifrost.active.isNotEmpty() }, button = true),
             Item("CLUSTER\nTUNE", { "" }, press = { hide(); ClusterTune.open() }, needsHelper = false, button = true),
             Item("SYSTEM\nSETTINGS", { "" }, press = { hide(); Shortcuts.systemSettings() }, needsHelper = false, button = true),
@@ -199,7 +213,7 @@ object KokoManager {
             frame.requestFocus()
             view = frame; wm = w
             open = true
-            idx = 0
+            idx = 0; statSel = -1; detail = -1
             Sfx.play(Sfx.S.SELECT)
             AppState.scope.launch { Thor.refresh(); ClusterTune.refresh() }
             Bifrost.refresh(); ProtonVpn.refresh()
@@ -225,8 +239,32 @@ object KokoManager {
         val rows = list.count { !it.button }
         val cur = list.getOrNull(idx)
         fun go(to: Int) { if (to in list.indices && to != idx) { idx = to; Sfx.play(Sfx.S.NAV) } }
+        // an opened monitor card: left/right to flip between them, B or A to fold it back
+        if (detail >= 0) {
+            when (a) {
+                Act.LEFT, Act.RIGHT -> { detail = (detail + if (a == Act.RIGHT) 1 else -1).mod(statNames.size); statSel = detail; Sfx.play(Sfx.S.NAV) }
+                Act.A, Act.B, Act.DOWN -> { detail = -1; Sfx.play(Sfx.S.BACK) }
+                Act.START -> hide()
+                else -> {}
+            }
+            return
+        }
+        // the monitor cards along the top
+        if (statSel >= 0) {
+            when (a) {
+                Act.LEFT, Act.RIGHT -> { val to = statSel + if (a == Act.RIGHT) 1 else -1; if (to in statNames.indices) { statSel = to; Sfx.play(Sfx.S.NAV) } }
+                Act.A -> { detail = statSel; Sfx.play(Sfx.S.SELECT) }
+                Act.DOWN, Act.B -> { statSel = -1; Sfx.play(Sfx.S.NAV) }
+                Act.L1, Act.L2 -> flip(-1)
+                Act.R1, Act.R2 -> flip(1)
+                Act.START -> hide()
+                else -> {}
+            }
+            return
+        }
         when (a) {
             Act.UP -> when {
+                idx == 0 || (idx >= rows && idx - COLS < rows && rows == 0) -> { statSel = 0; Sfx.play(Sfx.S.NAV) }
                 idx < rows -> go(idx - 1)
                 idx - COLS >= rows -> go(idx - COLS)
                 else -> go(rows - 1)
@@ -265,7 +303,7 @@ object KokoManager {
     private fun Body() {
         val pal = LocalPal.current
         LaunchedEffect(Unit) {
-            while (true) { clock = System.currentTimeMillis(); Thor.refresh(); ProtonVpn.refresh(); delay(2000) }
+            while (true) { Thor.refresh(); ProtonVpn.refresh(); sample(); clock = System.currentTimeMillis(); delay(2000) }
         }
         val enter by animateFloatAsState(if (open) 1f else 0f, tween(220), label = "kmIn")
         Box(Modifier.fillMaxSize().background(pal.field).graphicsLayer { alpha = enter; translationY = (1f - enter) * 40f }) {
@@ -286,44 +324,48 @@ object KokoManager {
                 Spacer(Modifier.height(10.u))
                 // stats
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.u)) {
-                    Stat("BATTERY", "${Thor.battery}%", if (Thor.charging) "CHARGING" else "%.0f°C".format(Thor.batTemp), Thor.battery / 100f, Modifier.weight(1f))
-                    Stat("CPU", if (Thor.cpuTemp > 0) "%.0f°".format(Thor.cpuTemp) else "--", "TEMP", (Thor.cpuTemp / 100f).coerceIn(0f, 1f), Modifier.weight(1f))
-                    Stat("GPU", "%.0f%%".format(Thor.gpuLoad), (if (Thor.gpuMhz > 0) "${Thor.gpuMhz}MHZ" else "") + if (Thor.gpuTemp > 0) " %.0f°".format(Thor.gpuTemp) else "", Thor.gpuLoad / 100f, Modifier.weight(1f))
-                    Stat("POWER", "%.1fW".format(Thor.watts), if (Thor.charging) "IN" else "DRAW", (Thor.watts / 20f).coerceIn(0f, 1f), Modifier.weight(1f))
-                    Stat("RAM", "%.1fG".format(Thor.ramUsed), "OF %.0fG".format(Thor.ramTotal), if (Thor.ramTotal > 0) Thor.ramUsed / Thor.ramTotal else 0f, Modifier.weight(1f))
+                    Stat(0, "${Thor.battery}%", if (Thor.charging) "CHARGING" else "%.0f°C".format(Thor.batTemp), Thor.battery / 100f, Modifier.weight(1f))
+                    Stat(1, if (Thor.cpuTemp > 0) "%.0f°".format(Thor.cpuTemp) else "--", "TEMP", (Thor.cpuTemp / 100f).coerceIn(0f, 1f), Modifier.weight(1f),
+                        alert = if (Thor.cpuTemp >= 70f) HOT else null)
+                    Stat(2, "%.0f%%".format(Thor.gpuLoad), (if (Thor.gpuMhz > 0) "${Thor.gpuMhz}MHZ" else "") + if (Thor.gpuTemp > 0) " %.0f°".format(Thor.gpuTemp) else "", Thor.gpuLoad / 100f, Modifier.weight(1f))
+                    Stat(3, "%.1fW".format(Thor.watts), if (Thor.charging) "IN" else "DRAW", (Thor.watts / 20f).coerceIn(0f, 1f), Modifier.weight(1f))
+                    Stat(4, "%.1fG".format(Thor.ramUsed), "OF %.0fG".format(Thor.ramTotal), if (Thor.ramTotal > 0) Thor.ramUsed / Thor.ramTotal else 0f, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(12.u))
-                // tabs
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.u)) {
-                    KeyBadge("L", 14f)
-                    tabs.forEachIndexed { i, t ->
-                        Chip(t, if (i == tab) pal.acc else pal.surf, 11f, head = true, modifier = Modifier.tap("kmtab$i") { tab = i; idx = 0; Sfx.play(Sfx.S.TOGGLE) })
+                if (detail >= 0) Detail(detail, Modifier.weight(1f).fillMaxWidth())
+                else Column(Modifier.weight(1f)) {
+                    // tabs
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.u)) {
+                        KeyBadge("L", 14f)
+                        tabs.forEachIndexed { i, t ->
+                            Chip(t, if (i == tab) pal.acc else pal.surf, 11f, head = true, modifier = Modifier.tap("kmtab$i") { tab = i; idx = 0; Sfx.play(Sfx.S.TOGGLE) })
+                        }
+                        KeyBadge("R", 14f)
                     }
-                    KeyBadge("R", 14f)
-                }
-                Spacer(Modifier.height(10.u))
-                if (!Thor.helper) {
-                    Panel(Modifier.fillMaxWidth(), fill = pal.soft, cut = 8f, stroke = 1.6f, shadow = 3f) {
-                        Tx("THE THOR'S BUILT-IN HELPER ISN'T ANSWERING · HARDWARE CONTROLS ARE OFF", 9f, pal.on(pal.soft), maxLines = 2, spacing = 0.8f, modifier = Modifier.padding(8.u))
+                    Spacer(Modifier.height(10.u))
+                    if (!Thor.helper) {
+                        Panel(Modifier.fillMaxWidth(), fill = pal.soft, cut = 8f, stroke = 1.6f, shadow = 3f) {
+                            Tx("THE THOR'S BUILT-IN HELPER ISN'T ANSWERING · HARDWARE CONTROLS ARE OFF", 9f, pal.on(pal.soft), maxLines = 2, spacing = 0.8f, modifier = Modifier.padding(8.u))
+                        }
+                        Spacer(Modifier.height(8.u))
                     }
-                    Spacer(Modifier.height(8.u))
-                }
-                // rows, then tall quick buttons
-                val list = items(tab)
-                val rows = list.filter { !it.button }
-                val buttons = list.filter { it.button }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.u)) {
-                    rows.forEachIndexed { i, it -> RowView(it, i == idx) { idx = i; use(it, 0) } }
-                    if (buttons.isNotEmpty()) {
-                        Tx("QUICK BUTTONS", 8f, pal.ink2, spacing = 1.6f, modifier = Modifier.padding(top = 4.u))
-                        buttons.chunked(COLS).forEachIndexed { r, line ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.u)) {
-                                for (c in 0 until COLS) {
-                                    val b = line.getOrNull(c)
-                                    Box(Modifier.weight(1f)) {
-                                        if (b != null) {
-                                            val i = rows.size + r * COLS + c
-                                            QuickButton(b, i == idx) { idx = i; use(b, 0) }
+                    // rows, then tall quick buttons
+                    val list = items(tab)
+                    val rows = list.filter { !it.button }
+                    val buttons = list.filter { it.button }
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.u)) {
+                        rows.forEachIndexed { i, it -> RowView(it, statSel < 0 && i == idx) { statSel = -1; idx = i; use(it, 0) } }
+                        if (buttons.isNotEmpty()) {
+                            Tx("QUICK BUTTONS", 8f, pal.ink2, spacing = 1.6f, modifier = Modifier.padding(top = 4.u))
+                            buttons.chunked(COLS).forEachIndexed { r, line ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.u)) {
+                                    for (c in 0 until COLS) {
+                                        val b = line.getOrNull(c)
+                                        Box(Modifier.weight(1f)) {
+                                            if (b != null) {
+                                                val i = rows.size + r * COLS + c
+                                                QuickButton(b, statSel < 0 && i == idx) { statSel = -1; idx = i; use(b, 0) }
+                                            }
                                         }
                                     }
                                 }
@@ -336,7 +378,9 @@ object KokoManager {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (msg != null) Tx(msg, 10f, pal.ink, spacing = 1f, modifier = Modifier.weight(1f))
                     else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.u)) {
-                        Hint("A", "PRESS"); Hint("◀▶", "CHANGE"); Hint("B", "CLOSE")
+                        if (detail >= 0) { Hint("◀▶", "NEXT"); Hint("B", "BACK") }
+                        else if (statSel >= 0) { Hint("A", "OPEN"); Hint("◀▶", "MOVE"); Hint("B", "BACK") }
+                        else { Hint("A", "PRESS"); Hint("◀▶", "CHANGE"); Hint("▲", "MONITORS"); Hint("B", "CLOSE") }
                     }
                     Chip("CLOSE", pal.ink, 10f, modifier = Modifier.tap("kmclose") { hide() })
                 }
@@ -345,18 +389,107 @@ object KokoManager {
     }
 
     @Composable
-    private fun Stat(label: String, big: String, small: String, level: Float, modifier: Modifier) {
+    private fun Stat(i: Int, big: String, small: String, level: Float, modifier: Modifier, alert: Color? = null) {
         val pal = LocalPal.current
-        Panel(modifier.height(78.u), fill = pal.surf, cut = 10f, stroke = 2f, shadow = 4f) {
+        val sel = statSel == i || detail == i
+        Panel(modifier.height(78.u).tap("kmstat$i") { statSel = i; detail = if (detail == i) -1 else i; Sfx.play(Sfx.S.SELECT) },
+            fill = pal.surf, cut = 10f, stroke = if (sel) 3.4f else 2f, shadow = if (sel) 5f else 4f) {
             Column(Modifier.padding(horizontal = 7.u, vertical = 8.u)) {
-                Tx(label, 7.5f, pal.ink2, spacing = 1.2f)
-                Tx(big, 16f, head = true)
+                Tx(statNames[i], 7.5f, pal.ink2, spacing = 1.2f)
+                Tx(big, 16f, alert ?: pal.ink, head = true)
                 Tx(small, 7f, pal.ink2, spacing = 0.6f)
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.fillMaxWidth().height(5.u).clip(Pill).background(pal.soft)) {
-                    Box(Modifier.fillMaxWidth(level.coerceIn(0f, 1f)).fillMaxHeight().background(pal.acc))
+                    Box(Modifier.fillMaxWidth(level.coerceIn(0f, 1f)).fillMaxHeight().background(alert ?: pal.acc))
                 }
             }
+        }
+    }
+
+    /** An opened monitor card: big reading, a graph of the last few minutes, and the details behind it. */
+    @Composable
+    private fun Detail(i: Int, modifier: Modifier) {
+        val pal = LocalPal.current
+        clock // re-read every refresh
+        fun f1(x: Float) = "%.1f".format(x)
+        val (big, alert, facts): Triple<String, Color?, List<Pair<String, String>>> = when (i) {
+            0 -> Triple("${Thor.battery}%", null, listOf(
+                "STATUS" to (if (Thor.charging) "CHARGING" else "ON BATTERY"),
+                "SOURCE" to Thor.plugged,
+                "TEMP" to "${f1(Thor.batTemp)}°C",
+                "VOLTAGE" to "${"%.2f".format(Thor.volts)} V",
+                "CURRENT" to "${Thor.milliamps} mA",
+                "HEALTH" to Thor.batHealth,
+                "FULL IN" to (if (Thor.toFullMin > 0) "${Thor.toFullMin / 60}H ${Thor.toFullMin % 60}M" else "--"),
+            ))
+            1 -> Triple(if (Thor.cpuTemp > 0) "${f1(Thor.cpuTemp)}°C" else "--", if (Thor.cpuTemp >= 70f) HOT else null, buildList {
+                add("MODE" to Thor.perfNames[Thor.perf])
+                add("FAN" to Thor.fanNames.getOrElse(Thor.fanModes.indexOf(Thor.fan)) { "SMART" } + if (Thor.fan == 6) " ${Thor.fanPct}%" else "")
+                Thor.coreMhz.forEachIndexed { c, m -> add("CORE $c" to "$m MHZ") }
+            })
+            2 -> Triple("${Thor.gpuLoad.toInt()}%", null, listOf(
+                "CLOCK" to (if (Thor.gpuMhz > 0) "${Thor.gpuMhz} MHZ" else "--"),
+                "MAX CLOCK" to (if (Thor.gpuMaxMhz > 0) "${Thor.gpuMaxMhz} MHZ" else "--"),
+                "TEMP" to (if (Thor.gpuTemp > 0) "${f1(Thor.gpuTemp)}°C" else "--"),
+                "MODE" to Thor.perfNames[Thor.perf],
+            ))
+            3 -> Triple("${f1(Thor.watts)} W", null, listOf(
+                "DIRECTION" to (if (Thor.charging) "CHARGING IN" else "DRAWING"),
+                "VOLTAGE" to "${"%.2f".format(Thor.volts)} V",
+                "CURRENT" to "${Thor.milliamps} mA",
+                "POWER SEPARATION" to (if (Thor.direct) "ON" else "OFF"),
+                "MODE" to Thor.perfNames[Thor.perf],
+            ))
+            else -> Triple("${f1(Thor.ramUsed)} GB", if (Thor.lowMem) HOT else null, listOf(
+                "USED" to "${f1(Thor.ramUsed)} GB",
+                "FREE" to "${f1(Thor.ramAvail)} GB",
+                "TOTAL" to "${f1(Thor.ramTotal)} GB",
+                "IN USE" to (if (Thor.ramTotal > 0) "${(Thor.ramUsed / Thor.ramTotal * 100).toInt()}%" else "--"),
+                "LOW MEMORY" to (if (Thor.lowMem) "YES" else "NO"),
+            ))
+        }
+        Panel(modifier, fill = pal.surf, cut = 12f, stroke = 2.4f, shadow = 5f) {
+            Column(Modifier.fillMaxSize().padding(14.u)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Tx(statNames[i], 12f, pal.ink2, spacing = 1.6f, modifier = Modifier.weight(1f))
+                    Tx(big, 30f, alert ?: pal.ink, head = true)
+                }
+                Spacer(Modifier.height(8.u))
+                Graph(hist[i].toList(), alert ?: pal.acc, Modifier.fillMaxWidth().height(70.u))
+                Tx("LAST ${hist[i].size * 2 / 60}:${"%02d".format(hist[i].size * 2 % 60)}", 7f, pal.ink2, spacing = 1f)
+                Spacer(Modifier.height(8.u))
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    facts.chunked(2).forEach { line ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 3.u), horizontalArrangement = Arrangement.spacedBy(14.u)) {
+                            line.forEach { (k, v) ->
+                                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                    Tx(k, 8f, pal.ink2, spacing = 1f, modifier = Modifier.weight(1f))
+                                    Tx(v, 11f, head = true)
+                                }
+                            }
+                            if (line.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Graph(v: List<Float>, color: Color, modifier: Modifier) {
+        val pal = LocalPal.current
+        androidx.compose.foundation.Canvas(modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(6.u)).background(pal.soft.copy(alpha = 0.5f))) {
+            if (v.size < 2) return@Canvas
+            val lo = v.min(); val hi = v.max().let { if (it - lo < 1f) lo + 1f else it }
+            val step = size.width / (HIST - 1)
+            val x0 = size.width - step * (v.size - 1)
+            val p = androidx.compose.ui.graphics.Path()
+            v.forEachIndexed { k, x ->
+                val px = x0 + step * k
+                val py = size.height - (x - lo) / (hi - lo) * size.height * 0.85f - size.height * 0.075f
+                if (k == 0) p.moveTo(px, py) else p.lineTo(px, py)
+            }
+            drawPath(p, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5f * density))
         }
     }
 
@@ -373,12 +506,12 @@ object KokoManager {
                 Tx(it.label, 12f, fg, head = true, modifier = Modifier.weight(1f))
                 if (it.level != null) {
                     Box(Modifier.width(90.u).height(8.u).clip(Pill).background(if (sel) pal.surf else pal.soft)) {
-                        Box(Modifier.fillMaxWidth(it.level.invoke().coerceIn(0f, 1f)).fillMaxHeight().background(if (sel) pal.ink else pal.acc))
+                        Box(Modifier.fillMaxWidth(it.level.invoke().coerceIn(0f, 1f)).fillMaxHeight().background(it.tint?.invoke() ?: if (sel) pal.ink else pal.acc))
                     }
                     Spacer(Modifier.width(10.u))
                 }
                 if (it.change != null && sel) { Arrow(true, 8f, fg); Spacer(Modifier.width(6.u)) }
-                Tx(it.value(), 11f, fg, spacing = 0.8f)
+                Tx(it.value(), 11f, it.tint?.invoke() ?: fg, spacing = 0.8f)
                 if (it.change != null && sel) { Spacer(Modifier.width(6.u)); Arrow(false, 8f, fg) }
             }
         }
