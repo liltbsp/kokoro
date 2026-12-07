@@ -132,11 +132,15 @@ object Emulators {
      * Starts [game]. Returns null on success or a short error for the toast.
      * [displayId] picks the screen the emulator opens on (null = let Android decide).
      */
+    /** Package of the last game KOKORO started (emulator or Android game), to bring it back to the front. */
+    var lastPkg: String? = null
+
     fun launch(ctx: Context, game: Game, displayId: Int?): String? {
-        if (game.system == AppGames.SYSTEM) return AppGames.launch(ctx, game, displayId)
+        if (game.system == AppGames.SYSTEM) { lastPkg = AppGames.appOf(game)?.pkg; return AppGames.launch(ctx, game, displayId) }
         val sys = Systems.byId(game.system) ?: return "UNKNOWN SYSTEM"
         val prof = byId(chosenFor(sys)) ?: return "NO EMULATOR SET"
         val pkg = installedPackage(ctx, prof) ?: return "${prof.name} IS NOT INSTALLED"
+        lastPkg = pkg
         val file = File(game.path)
         if (!file.exists()) return "FILE MISSING - RESCAN"
 
