@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.Dispatchers
@@ -60,9 +61,35 @@ fun BoxScope.TileArt(style: TileStyle): Boolean {
         AnimatedArt(f, Modifier.matchParentSize(), crop = true)
         return true
     }
-    val img = rememberFileImage(style.activeArt) ?: return true
+    val raw = rememberFileImage(style.activeArt) ?: return true
+    val img = androidx.compose.runtime.remember(raw) { trimClearCorners(raw) }
     Image(img, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
     return true
+}
+
+/**
+ * Art that comes with its own rounded or cut corners (see-through) would let the frame's fill peek out
+ * around KOKORO's bevel. Walk in from each corner along the diagonal until the picture is solid, and trim
+ * that much off every side, so the frame's own bevel is the only corner shape you see.
+ */
+fun trimClearCorners(img: androidx.compose.ui.graphics.ImageBitmap): androidx.compose.ui.graphics.ImageBitmap {
+  return runCatching {
+    val b = img.asAndroidBitmap()
+    val w = b.width
+    val h = b.height
+    if (w < 16 || h < 16 || !b.hasAlpha()) return@runCatching img
+    val max = minOf(w, h) * 15 / 100
+    fun solid(x: Int, y: Int) = (b.getPixel(x, y) ushr 24) >= 200
+    fun depth(sx: Int, sy: Int, dx: Int, dy: Int): Int {
+        var i = 0
+        while (i < max && !solid(sx + dx * i, sy + dy * i)) i++
+        return i
+    }
+    val t = maxOf(depth(0, 0, 1, 1), depth(w - 1, 0, -1, 1), depth(0, h - 1, 1, -1), depth(w - 1, h - 1, -1, -1))
+    if (t == 0 || t >= max) return@runCatching img
+    val k = t + 1
+    android.graphics.Bitmap.createBitmap(b, k, k, w - 2 * k, h - 2 * k).asImageBitmap()
+  }.getOrDefault(img)
 }
 
 fun glyphByName(n: String): G? = G.entries.firstOrNull { it.name == n }
