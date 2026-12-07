@@ -412,7 +412,7 @@ object KokoManager {
         val pal = LocalPal.current
         clock // re-read every refresh
         fun f1(x: Float) = "%.1f".format(x)
-        val (big, alert, facts): Triple<String, Color?, List<Pair<String, String>>> = when (i) {
+        val card: Triple<String, Color?, List<Pair<String, String>>> = when (i) {
             0 -> Triple("${Thor.battery}%", null, listOf(
                 "STATUS" to (if (Thor.charging) "CHARGING" else "ON BATTERY"),
                 "SOURCE" to Thor.plugged,
@@ -448,6 +448,7 @@ object KokoManager {
                 "LOW MEMORY" to (if (Thor.lowMem) "YES" else "NO"),
             ))
         }
+        val (big, alert, facts) = card
         Panel(modifier, fill = pal.surf, cut = 12f, stroke = 2.4f, shadow = 5f) {
             Column(Modifier.fillMaxSize().padding(14.u)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
