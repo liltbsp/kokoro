@@ -304,6 +304,7 @@ object AppState {
 
     /** Home button: once = KOKORO's first page, twice quickly = KOKOMANAGER. */
     fun homePressed() {
+        if (KokoManager.open) { KokoManager.hide(); return }
         val now = android.os.SystemClock.uptimeMillis()
         val gap = now - lastHome
         if (gap < 90) return // both screens heard the same press
