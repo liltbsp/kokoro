@@ -444,23 +444,10 @@ object Thor {
             aynSignals++
             aynLastExtras = i.extras?.keySet()?.sorted()?.joinToString(" ") { k -> "$k=${i.extras?.get(k)}" }?.ifEmpty { null } ?: "NO EXTRAS"
             if (!Store.settings.kokoManager) return
-            val down = flag(i, "key_action_down")
-            val long = flag(i, "key_isLongPress") == true
-            val now = SystemClock.uptimeMillis()
-            when {
-                long -> if (!longHandled) { longHandled = true; changeBottomOff(!bottomOff) }
-                // a clear "button went down": wait for the release
-                down == true -> longHandled = false
-                else -> {
-                    if (longHandled) { longHandled = false; return }
-                    // One physical press can arrive as several signals (or with no down/up details at all):
-                    // only the first within 700 ms counts, so KOKOMANAGER doesn't open and close in the same press.
-                    if (now - lastPress < 700) return
-                    lastPress = now
-                    aynPressedAt = System.currentTimeMillis()
-                    if (bottomOff) changeBottomOff(false) else KokoManager.aynPress()
-                }
-            }
+            // Any AYN signal opens KOKOMANAGER. Nothing here closes it (B, HOME or CLOSE do), so however many
+            // signals one press sends, KOKOMANAGER ends up open. Long press is left to AYN's own app.
+            aynPressedAt = System.currentTimeMillis()
+            if (!KokoManager.open) KokoManager.aynPress()
         }
     }
 
