@@ -75,7 +75,8 @@ class KokoPointerService : AccessibilityService() {
     override fun onKeyEvent(e: android.view.KeyEvent): Boolean {
         // KOKOMANAGER's window may not get key focus as an accessibility overlay: hand it the controller directly
         if (e.action == android.view.KeyEvent.ACTION_DOWN) Thor.lastKey = e.keyCode
-        if (KokoManager.open) return KokoManager.onKey(e)
+        // only while KOKOMANAGER is really on screen; otherwise the controller goes to whatever you're playing
+        if (KokoManager.showing) return KokoManager.onKey(e)
         val combo = when (Store.settings.kbShortcut) {
             1 -> setOf(android.view.KeyEvent.KEYCODE_BUTTON_THUMBL, android.view.KeyEvent.KEYCODE_BUTTON_THUMBR)
             2 -> setOf(android.view.KeyEvent.KEYCODE_BUTTON_SELECT, android.view.KeyEvent.KEYCODE_BUTTON_THUMBL)
