@@ -442,16 +442,20 @@ object Thor {
         override fun onReceive(c: Context, i: Intent) {
             aynSignalAt = System.currentTimeMillis()
             aynSignals++
+            aynLastExtras = i.extras?.keySet()?.sorted()?.joinToString(" ") { k -> "$k=${i.extras?.get(k)}" }?.ifEmpty { null } ?: "NO EXTRAS"
             if (!Store.settings.kokoManager) return
             val down = flag(i, "key_action_down")
             val long = flag(i, "key_isLongPress") == true
+            val now = SystemClock.uptimeMillis()
             when {
                 long -> if (!longHandled) { longHandled = true; changeBottomOff(!bottomOff) }
+                // a clear "button went down": wait for the release
                 down == true -> longHandled = false
                 else -> {
                     if (longHandled) { longHandled = false; return }
-                    val now = SystemClock.uptimeMillis()
-                    if (now - lastPress < 200) return
+                    // One physical press can arrive as several signals (or with no down/up details at all):
+                    // only the first within 700 ms counts, so KOKOMANAGER doesn't open and close in the same press.
+                    if (now - lastPress < 700) return
                     lastPress = now
                     aynPressedAt = System.currentTimeMillis()
                     if (bottomOff) changeBottomOff(false) else KokoManager.aynPress()
@@ -469,6 +473,9 @@ object Thor {
     var aynSignalAt by mutableStateOf(0L)
         private set
     var aynSignals by mutableIntStateOf(0)
+        private set
+    /** What the last AYN signal carried, shown in KOKOMANAGER's AYN SIGNAL row. */
+    var aynLastExtras by mutableStateOf("")
         private set
     /** Last controller/system key the accessibility service saw (to find the AYN button if it's a key). */
     var lastKey by mutableIntStateOf(0)
