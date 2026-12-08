@@ -61,7 +61,12 @@ class KokoPointerService : AccessibilityService() {
             if (!on) { down.clear(); swallowed.clear() }
         }
     }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    /** Remembers which app is in front, so "open behind" can hand the screen back to it. */
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val e = event ?: return
+        if (e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        Shortcuts.noteForeground(e.packageName?.toString() ?: return, e.className?.toString() ?: "")
+    }
 
     private val down = HashSet<Int>()
     private val swallowed = HashSet<Int>()
@@ -69,6 +74,7 @@ class KokoPointerService : AccessibilityService() {
     /** Watches the controller for the KOKOBOARD shortcut (e.g. L3 + R3). Everything else passes straight through. */
     override fun onKeyEvent(e: android.view.KeyEvent): Boolean {
         // KOKOMANAGER's window may not get key focus as an accessibility overlay: hand it the controller directly
+        if (e.action == android.view.KeyEvent.ACTION_DOWN) Thor.lastKey = e.keyCode
         if (KokoManager.open) return KokoManager.onKey(e)
         val combo = when (Store.settings.kbShortcut) {
             1 -> setOf(android.view.KeyEvent.KEYCODE_BUTTON_THUMBL, android.view.KeyEvent.KEYCODE_BUTTON_THUMBR)
