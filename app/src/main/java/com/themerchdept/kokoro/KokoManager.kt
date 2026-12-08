@@ -201,6 +201,25 @@ object KokoManager {
         if (open) { withStockMenu = false; hide() } else { show(); withStockMenu = open }
     }
 
+    /** Really on screen (not just "open" on paper while Android quietly took the window away). */
+    val showing: Boolean get() = open && view?.isAttachedToWindow == true && view?.windowVisibility == android.view.View.VISIBLE
+
+    /**
+     * The AYN button: make KOKOMANAGER be on screen, whatever state it thinks it's in.
+     * Returns what happened, for the on-screen note.
+     */
+    fun aynOpen(): String {
+        if (showing) return "ALREADY OPEN"
+        if (open) { withStockMenu = false; view?.let { v -> runCatching { wm?.removeView(v) } }; view = null; wm = null; open = false }
+        show()
+        withStockMenu = open
+        return when {
+            !open -> "COULDN'T OPEN · NO WINDOW"
+            onTop -> "OPENED (ON TOP)"
+            else -> "OPENED (UNDER AYN'S MENU)"
+        }
+    }
+
     /** True when KOKOMANAGER is in an accessibility window (above AYN's menu); false in an ordinary overlay. */
     var onTop by mutableStateOf(false)
         private set
