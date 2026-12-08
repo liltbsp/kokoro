@@ -466,7 +466,8 @@ object Thor {
             if (KokoManager.showing) { KokoManager.hide(); return }
             val what = KokoManager.aynOpen()
             if (what.startsWith("COULDN'T")) aynNote("AYN · $what")
-            suppressStock()
+            // AYN's own menu is left alone: KOKOMANAGER simply sits on top of it (restarting AYN's app to close
+            // the menu made Android report "Dual Screen Assistant has stopped" in the middle of games)
             // something can shut it straight back as AYN's menu comes up: look again and reopen it if so
             val h = android.os.Handler(android.os.Looper.getMainLooper())
             for (ms in longArrayOf(350, 800)) h.postDelayed({
@@ -517,20 +518,6 @@ object Thor {
         if (text == lastNoteText && now - lastNoteAt < 400) return // one press's repeat signals
         lastNoteText = text; lastNoteAt = now
         runCatching { lastNote?.cancel(); lastNote = android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_SHORT).also { it.show() } }
-    }
-
-    /**
-     * Gets AYN's menu off the screen after an AYN press. AYN's app is NOT frozen (0.9.13 did that, and the
-     * controller handling lives in that app, so every button stopped working). Instead, a moment after
-     * KOKOMANAGER opens, AYN's app is restarted, which closes its menu; Android brings its services straight back.
-     */
-    fun suppressStock() {
-        if (!Store.settings.kokoManager) return
-        AppState.scope.launch(Dispatchers.IO) {
-            if (!PServer.available) return@launch
-            delay(450)
-            PServer.script("for p in \$(pgrep -f $STOCK); do kill -9 \$p; done\nam start-foreground-service -n $STOCK_SERVICE || am startservice -n $STOCK_SERVICE")
-        }
     }
 
     /** Undoes any freeze from 0.9.5, 0.9.6 or 0.9.13 so AYN's app (and the controller) work normally. */
