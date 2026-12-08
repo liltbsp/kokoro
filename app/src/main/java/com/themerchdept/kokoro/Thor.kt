@@ -202,7 +202,6 @@ object Thor {
             it != NotificationManager.INTERRUPTION_FILTER_ALL && it != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
         }
         readTemps()
-        aynAsleep = stockOff()
     }
 
     // ---- temperatures: straight from sysfs, or via the root helper if the app can't read it ----
@@ -453,105 +452,48 @@ object Thor {
                     if (now - lastPress < 200) return
                     lastPress = now
                     aynPressedAt = System.currentTimeMillis()
-                    if (bottomOff) changeBottomOff(false) else KokoManager.toggle()
-                    // if the watchdog isn't holding AYN's menu, close it so it can't sit on top of KOKOMANAGER
-                    if (!stockOff()) { closeStockMenu(); takeOver(true) }
+                    if (bottomOff) changeBottomOff(false) else KokoManager.aynPress()
                 }
             }
         }
     }
 
-    // ---- keeping AYN's stock menu asleep so only KOKOMANAGER answers the button ----
-    // AYN's menu app is left installed and enabled, but its process is frozen in memory (SIGSTOP) by a small
-    // watchdog running as root through the Thor's helper. The watchdog re-freezes it whenever Android restarts
-    // it, and thaws it and quits by itself if KOKORO goes away or you hand the button back.
-    private val freezeDir get() = ctx.cacheDir
-    private val freezeOn get() = File(freezeDir, "ayn-freeze.on")
-    private val freezePid get() = File(freezeDir, "ayn-freeze.pid")
-    /** Written by the watchdog every pass: "<unix time> <frozen> <total>" AYN processes. */
-    private val freezeBeat get() = File(freezeDir, "ayn-freeze.beat")
-    private val freezeScript get() = File(freezeDir, "ayn-freeze.sh")
-    /** Only say it once per run: the AYN button retries the takeover on every press. */
-    private var warnedFreeze = false
+    // ---- KOKOMANAGER on the AYN button ----
+    // No more freezing or switching off AYN's app (0.9.5/0.9.6 did, through the Thor's helper, and it tied the
+    // helper up). AYN's menu is left running; KOKOMANAGER instead opens in an accessibility window, a layer
+    // Android keeps above ordinary app overlays like AYN's menu.
+    private val freezeOn get() = File(ctx.cacheDir, "ayn-freeze.on")
     /** When KOKORO last heard the AYN button (0 = never this run). */
     var aynPressedAt by mutableStateOf(0L)
         private set
-    /** Last check: is the watchdog holding AYN's menu asleep? (refreshed with the other stats) */
-    var aynAsleep by mutableStateOf(false)
+    /** When AYN's own menu last put a window up (seen through KOKORO's accessibility service). */
+    var stockMenuAt by mutableStateOf(0L)
         private set
+    fun stockMenuSeen() { stockMenuAt = System.currentTimeMillis() }
 
-    /** True while the watchdog is alive (it checks in several times a second). */
-    fun stockOff(): Boolean = freezeOn.exists() && runCatching {
-        val t = freezeBeat.readText().trim().split(" ").first().toLong()
-        System.currentTimeMillis() / 1000 - t <= 4
-    }.getOrDefault(false)
-
-    private fun watchdog(): String {
-        val on = freezeOn.absolutePath
-        val pidf = freezePid.absolutePath
-        val beat = freezeBeat.absolutePath
-        val d = "${'$'}"
-        return """
-            |old=${d}(cat $pidf 2>/dev/null); [ -n "${d}old" ] && [ "${d}old" != "${d}${d}" ] && kill ${d}old 2>/dev/null
-            |echo ${d}${d} > $pidf; chmod 644 $pidf
-            |pm enable $STOCK >/dev/null 2>&1
-            |# start clean: close AYN's app outright, so a menu that was already open can't get stuck on screen
-            |for p in ${d}(pgrep -f $STOCK); do kill -9 ${d}p; done
-            |while [ -f $on ] && pidof ${ctx.packageName} >/dev/null; do
-            |  n=0; f=0
-            |  for p in ${d}(pgrep -f $STOCK); do
-            |    n=${d}((n+1))
-            |    st=${d}(cut -d' ' -f3 /proc/${d}p/stat 2>/dev/null)
-            |    if [ "${d}st" = "T" ]; then f=${d}((f+1)); elif [ -n "${d}st" ]; then kill -STOP ${d}p && f=${d}((f+1)); fi
-            |  done
-            |  echo "${d}(date +%s) ${d}f ${d}n" > $beat; chmod 644 $beat
-            |  sleep 0.3
-            |done
-            |for p in ${d}(pgrep -f $STOCK); do kill -CONT ${d}p; done
-            |rm -f $pidf $beat
-            |""".trimMargin()
-    }
-
-    /** Root jobs go through a small launcher script, so the watchdog runs in the background however the helper runs commands. */
-    private fun startWatchdog() {
-        runCatching {
-            freezeOn.writeText("1")
-            freezeScript.writeText(watchdog() + "\n")
-            freezeScript.setReadable(true, false); freezeDir.setExecutable(true, false)
-        }
-        PServer.script("setsid sh ${freezeScript.absolutePath} </dev/null >/dev/null 2>&1 &")
-    }
-
-    /** Backup: closes AYN's app (and with it its menu) straight away. Android starts its service again by itself. */
+    /** Closes AYN's menu by closing its app (one quick command; Android starts its service again by itself). */
     fun closeStockMenu() {
         AppState.scope.launch(Dispatchers.IO) {
-            if (PServer.available) PServer.script("for p in \$(pgrep -f $STOCK); do kill -9 \$p; done")
+            if (PServer.available) PServer.runNow("am force-stop $STOCK; am start-foreground-service -n $STOCK_SERVICE || am startservice -n $STOCK_SERVICE")
         }
     }
 
-    /**
-     * On: starts the watchdog that keeps AYN's menu frozen (it closes AYN's app once first, then freezes it each
-     * time Android starts it again). Off: stops it, thaws AYN's menu and starts its service again.
-     */
-    fun takeOver(on: Boolean) {
+    /** Puts AYN's app back to normal if an earlier build froze it or switched it off. */
+    private fun releaseStock() {
+        val disabled = runCatching {
+            ctx.packageManager.getApplicationEnabledSetting(STOCK) >= android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        }.getOrDefault(false)
+        val frozeBefore = freezeOn.exists()
+        if (!disabled && !frozeBefore) return
+        freezeOn.delete() // the old watchdog loop stops by itself once this is gone
         AppState.scope.launch(Dispatchers.IO) {
-            if (on && stockOff()) return@launch
-            if (!PServer.available) { withContext(Dispatchers.Main) { AppState.error("THE THOR'S HELPER ISN'T ANSWERING") }; return@launch }
-            if (on) {
-                startWatchdog()
-                delay(3000)
-                if (!stockOff() && !warnedFreeze) { warnedFreeze = true; withContext(Dispatchers.Main) { AppState.error("COULDN'T PUT AYN'S MENU TO SLEEP") } }
-            } else {
-                freezeOn.delete()
-                delay(1000)
-                PServer.script("for p in \$(pgrep -f $STOCK); do kill -CONT \$p; done\npm enable $STOCK\nam start-foreground-service -n $STOCK_SERVICE || am startservice -n $STOCK_SERVICE")
-            }
+            delay(1500)
+            if (PServer.available) PServer.script("for p in \$(pgrep -f $STOCK); do kill -CONT \$p; done\npm enable $STOCK\nam start-foreground-service -n $STOCK_SERVICE || am startservice -n $STOCK_SERVICE")
         }
     }
 
     fun setManager(on: Boolean) {
         Store.update { it.copy(kokoManager = on) }
-        takeOver(on)
         if (!on) KokoManager.hide()
         AppState.toast(if (on) "AYN BUTTON OPENS KOKOMANAGER" else "AYN BUTTON OPENS AYN'S MENU")
     }
@@ -566,10 +508,6 @@ object Thor {
             refresh()
             snapshotFlow { AppState.nowPlaying?.id }.distinctUntilChanged().collect { onGame(it) }
         }
-        AppState.scope.launch {
-            // let AYN's own services finish starting after a boot, then take the button
-            delay(8000)
-            if (Store.settings.kokoManager) takeOver(true)
-        }
+        releaseStock()
     }
 }
