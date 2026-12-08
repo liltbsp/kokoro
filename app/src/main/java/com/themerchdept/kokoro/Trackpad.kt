@@ -46,7 +46,7 @@ class KokoPointerService : AccessibilityService() {
         // stays out of the way entirely.
         watch?.cancel()
         watch = AppState.scope.launch {
-            androidx.compose.runtime.snapshotFlow { Store.settings.kbShortcut != 0 && AppState.nowPlaying == null }
+            androidx.compose.runtime.snapshotFlow { (Store.settings.kbShortcut != 0 && AppState.nowPlaying == null) || KokoManager.open }
                 .distinctUntilChanged()
                 .collect { filter -> setKeyFilter(filter) }
         }
@@ -68,6 +68,8 @@ class KokoPointerService : AccessibilityService() {
 
     /** Watches the controller for the KOKOBOARD shortcut (e.g. L3 + R3). Everything else passes straight through. */
     override fun onKeyEvent(e: android.view.KeyEvent): Boolean {
+        // KOKOMANAGER's window may not get key focus as an accessibility overlay: hand it the controller directly
+        if (KokoManager.open) return KokoManager.onKey(e)
         val combo = when (Store.settings.kbShortcut) {
             1 -> setOf(android.view.KeyEvent.KEYCODE_BUTTON_THUMBL, android.view.KeyEvent.KEYCODE_BUTTON_THUMBR)
             2 -> setOf(android.view.KeyEvent.KEYCODE_BUTTON_SELECT, android.view.KeyEvent.KEYCODE_BUTTON_THUMBL)
