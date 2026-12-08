@@ -137,7 +137,13 @@ object KokoManager {
             Item("BOTTOM\nSCREEN OFF", { "" }, press = { Thor.changeBottomOff(true) }, on = { Thor.bottomOff }, button = true),
         )
         3 -> listOf(
-            Item("AYN BUTTON", { if (!Store.settings.kokoManager) "AYN MENU" else if (onTop) "KOKOMANAGER · ON TOP" else "KOKOMANAGER · A TO FIX" }, change = { Thor.setManager(!Store.settings.kokoManager) }, press = { if (Store.settings.kokoManager && !onTop && !KokoPointerService.enabled()) { hide(); KokoPointerService.openSettings() } else Thor.setManager(!Store.settings.kokoManager) }, needsHelper = false),
+            // Turn-on only: left/right do nothing here and A can't switch it off (that lives in KOKORO's Settings),
+            // so moving through this tab can never hand the AYN button back to AYN by accident.
+            Item("AYN BUTTON", { if (!Store.settings.kokoManager) "AYN MENU · A TO USE KOKOMANAGER" else if (onTop) "KOKOMANAGER · ON TOP" else "KOKOMANAGER · A TO FIX" },
+                press = {
+                    if (!Store.settings.kokoManager) Thor.setManager(true)
+                    else if (!onTop && !KokoPointerService.enabled()) { hide(); KokoPointerService.openSettings() }
+                }, needsHelper = false),
             Item("AYN SIGNAL", {
                 val n = Thor.aynSignals
                 (if (n == 0) "NOT HEARD YET" else "HEARD ${(System.currentTimeMillis() - Thor.aynSignalAt) / 1000}S AGO ($n) · ${Thor.aynLastExtras.uppercase()}") + " · KEY ${Thor.lastKey}"
