@@ -304,6 +304,8 @@ object AppState {
 
     /** Home button: once = KOKORO's first page, twice quickly = KOKOMANAGER. */
     fun homePressed() {
+        // just after an AYN press, a "home" is AYN's menu coming up, not you: leave KOKOMANAGER open
+        if (KokoManager.open && System.currentTimeMillis() - Thor.aynPressedAt < 2000) return
         if (KokoManager.open) { KokoManager.hide(); return }
         val now = android.os.SystemClock.uptimeMillis()
         val gap = now - lastHome
