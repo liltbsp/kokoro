@@ -138,6 +138,10 @@ object KokoManager {
         )
         3 -> listOf(
             Item("AYN BUTTON", { if (!Store.settings.kokoManager) "AYN MENU" else if (onTop) "KOKOMANAGER · ON TOP" else "KOKOMANAGER · A TO FIX" }, change = { Thor.setManager(!Store.settings.kokoManager) }, press = { if (Store.settings.kokoManager && !onTop && !KokoPointerService.enabled()) { hide(); KokoPointerService.openSettings() } else Thor.setManager(!Store.settings.kokoManager) }, needsHelper = false),
+            Item("AYN SIGNAL", {
+                val n = Thor.aynSignals
+                (if (n == 0) "NOT HEARD YET" else "HEARD ${(System.currentTimeMillis() - Thor.aynSignalAt) / 1000}S AGO ($n)") + " · KEY ${Thor.lastKey}"
+            }, needsHelper = false),
             Item("WI-FI", { "" }, press = { Thor.toggleWifi() }, on = { Thor.wifi }, button = true),
             Item("BLUETOOTH", { "" }, press = { Thor.toggleBluetooth() }, on = { Thor.bluetooth }, button = true),
             Item("AIRPLANE", { "" }, press = { Thor.toggleAirplane() }, on = { Thor.airplane }, button = true),
@@ -290,7 +294,9 @@ object KokoManager {
         if (detail >= 0) {
             when (a) {
                 Act.LEFT, Act.RIGHT -> { detail = (detail + if (a == Act.RIGHT) 1 else -1).mod(statNames.size); statSel = detail; Sfx.play(Sfx.S.NAV) }
-                Act.A, Act.B, Act.DOWN -> { detail = -1; Sfx.play(Sfx.S.BACK) }
+                Act.A -> if (!detailAction(detail, 1)) { detail = -1; Sfx.play(Sfx.S.BACK) }
+                Act.X -> detailAction(detail, -1)
+                Act.B, Act.DOWN -> { detail = -1; Sfx.play(Sfx.S.BACK) }
                 Act.START -> hide()
                 else -> {}
             }
@@ -425,7 +431,7 @@ object KokoManager {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (msg != null) Tx(msg, 10f, pal.ink, spacing = 1f, modifier = Modifier.weight(1f))
                     else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.u)) {
-                        if (detail >= 0) { Hint("◀▶", "NEXT"); Hint("B", "BACK") }
+                        if (detail >= 0) { Hint("◀▶", "NEXT CARD"); Hint("B", "BACK") }
                         else if (statSel >= 0) { Hint("A", "OPEN"); Hint("◀▶", "MOVE"); Hint("B", "BACK") }
                         else { Hint("A", "PRESS"); Hint("◀▶", "CHANGE"); Hint("▲", "MONITORS"); Hint("B", "CLOSE") }
                     }
@@ -439,18 +445,25 @@ object KokoManager {
     private fun Stat(i: Int, big: String, small: String, level: Float, modifier: Modifier, alert: Color? = null) {
         val pal = LocalPal.current
         val sel = statSel == i || detail == i
-        Panel(modifier.height(78.u).tap("kmstat$i") { statSel = i; detail = if (detail == i) -1 else i; Sfx.play(Sfx.S.SELECT) },
+        Panel(modifier.height(92.u).tap("kmstat$i") { statSel = i; detail = if (detail == i) -1 else i; Sfx.play(Sfx.S.SELECT) },
             fill = pal.surf, cut = 10f, stroke = if (sel) 3.4f else 2f, shadow = if (sel) 5f else 4f) {
             Column(Modifier.padding(horizontal = 7.u, vertical = 8.u)) {
-                Tx(statNames[i], 7.5f, pal.ink2, spacing = 1.2f)
-                Tx(big, 16f, alert ?: pal.ink, head = true)
-                Tx(small, 7f, pal.ink2, spacing = 0.6f)
+                Tx(statNames[i], 9f, pal.ink2, spacing = 1.2f)
+                Tx(big, 21f, alert ?: pal.ink, head = true, maxLines = 1)
+                Tx(small, 8.5f, pal.ink2, spacing = 0.6f, maxLines = 1)
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.fillMaxWidth().height(5.u).clip(Pill).background(pal.soft)) {
                     Box(Modifier.fillMaxWidth(level.coerceIn(0f, 1f)).fillMaxHeight().background(alert ?: pal.acc))
                 }
             }
         }
+    }
+
+    /** The opened card's button: ClusterTune profile on BATTERY and CPU, free up RAM on RAM. False if it has none. */
+    private fun detailAction(i: Int, d: Int): Boolean = when (i) {
+        0, 1 -> { ClusterTune.step(d); Sfx.play(Sfx.S.TOGGLE); true }
+        4 -> { if (d > 0) { Thor.cleanMemory(); Sfx.play(Sfx.S.TOGGLE) }; true }
+        else -> false
     }
 
     /** An opened monitor card: big reading, a graph of the last few minutes, and the details behind it. */
@@ -499,20 +512,37 @@ object KokoManager {
         Panel(modifier, fill = pal.surf, cut = 12f, stroke = 2.4f, shadow = 5f) {
             Column(Modifier.fillMaxSize().padding(14.u)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Tx(statNames[i], 12f, pal.ink2, spacing = 1.6f, modifier = Modifier.weight(1f))
-                    Tx(big, 30f, alert ?: pal.ink, head = true)
+                    Tx(statNames[i], 15f, pal.ink2, spacing = 1.6f, modifier = Modifier.weight(1f))
+                    Tx(big, 44f, alert ?: pal.ink, head = true)
                 }
                 Spacer(Modifier.height(8.u))
-                Graph(hist[i].toList(), alert ?: pal.acc, Modifier.fillMaxWidth().height(70.u))
-                Tx("LAST ${hist[i].size * 2 / 60}:${"%02d".format(hist[i].size * 2 % 60)}", 7f, pal.ink2, spacing = 1f)
+                Graph(hist[i].toList(), alert ?: pal.acc, Modifier.fillMaxWidth().height(56.u))
+                Tx("LAST ${hist[i].size * 2 / 60}:${"%02d".format(hist[i].size * 2 % 60)}", 9f, pal.ink2, spacing = 1f)
                 Spacer(Modifier.height(8.u))
+                // the card's own button
+                val action = when (i) {
+                    0, 1 -> "CLUSTERTUNE · " + ClusterTune.status.ifEmpty { (ClusterTune.current ?: "PICK A PROFILE").uppercase() }
+                    4 -> "FREE UP RAM"
+                    else -> null
+                }
+                if (action != null) {
+                    Panel(Modifier.fillMaxWidth().height(44.u).tap("kmact$i") { detailAction(i, 1) }, fill = pal.acc, cut = 9f, stroke = 2.2f, shadow = 4f) {
+                        Row(Modifier.fillMaxSize().padding(horizontal = 12.u), verticalAlignment = Alignment.CenterVertically) {
+                            KeyBadge("A", 18f)
+                            Spacer(Modifier.width(10.u))
+                            Tx(action, 15f, pal.on(pal.acc), head = true, maxLines = 1, modifier = Modifier.weight(1f))
+                            if (i <= 1) Tx("X BACK · A NEXT", 9f, pal.on(pal.acc), spacing = 1f)
+                        }
+                    }
+                    Spacer(Modifier.height(8.u))
+                }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     facts.chunked(2).forEach { line ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 3.u), horizontalArrangement = Arrangement.spacedBy(14.u)) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.u), horizontalArrangement = Arrangement.spacedBy(16.u)) {
                             line.forEach { (k, v) ->
                                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                    Tx(k, 8f, pal.ink2, spacing = 1f, modifier = Modifier.weight(1f))
-                                    Tx(v, 11f, head = true)
+                                    Tx(k, 11f, pal.ink2, spacing = 1f, modifier = Modifier.weight(1f))
+                                    Tx(v, 18f, head = true)
                                 }
                             }
                             if (line.size == 1) Spacer(Modifier.weight(1f))
