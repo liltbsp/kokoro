@@ -65,11 +65,22 @@ object Shortcuts {
         AppState.scope.launch { delay(900); reclaimFront() }
     }
 
-    /** Brings the running game (or KOKORO if nothing is playing) back to the front of the top screen. */
+    /** The app that was last in front on the top screen (from KOKORO's accessibility service). */
+    @Volatile private var frontPkg: String? = null
+    private val notFront = setOf("com.android.systemui", "android", Thor.STOCK, "net.blip.android", ProtonVpn.PKG)
+
+    fun noteForeground(pkg: String, cls: String) {
+        if (pkg in notFront) return
+        if (pkg == ctx.packageName && "MainActivity" !in cls) return // KOKORO's bottom screen or its pop-ups
+        frontPkg = pkg
+    }
+
+    /** Hands the top screen back to whatever you were doing: the app that was in front, else the game, else KOKORO. */
     fun reclaimFront() {
         runCatching {
-            val game = if (AppState.nowPlaying != null) Emulators.lastPkg?.let { ctx.packageManager.getLaunchIntentForPackage(it) } else null
-            if (game != null) ctx.startActivity(game.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), topOpts())
+            val pkg = frontPkg ?: if (AppState.nowPlaying != null) Emulators.lastPkg else null
+            val back = pkg?.takeIf { it != ctx.packageName }?.let { ctx.packageManager.getLaunchIntentForPackage(it) }
+            if (back != null) ctx.startActivity(back.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), topOpts())
             else ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT), topOpts())
         }
     }
@@ -111,13 +122,19 @@ object ProtonVpn {
         AppState.toast(if (was) "DISCONNECTING VPN" else "CONNECTING VPN")
         AppState.scope.launch {
             suspend fun changed(secs: Int): Boolean { repeat(secs) { delay(1000); refresh(); if (connected != was) return true }; return false }
+            // 1) Proton's own switch in the notification shade: connects/disconnects without opening Proton
             val t = tile()
-            if (t != null && PServer.available && PServer.run("cmd statusbar add-tile $t; cmd statusbar click-tile $t") && changed(5)) return@launch
-            // the shade switch didn't do it: Proton's own shortcut, then straight back to what you were doing
+            if (t != null && PServer.available) {
+                PServer.run("cmd statusbar add-tile $t; cmd statusbar click-tile $t")
+                if (changed(10)) return@launch
+            }
+            // 2) Proton's quick-connect shortcut, then straight back to whatever you were doing (Proton may flash)
             val words = if (was) listOf("disconnect") else listOf("quick connect", "fastest", "connect")
-            if (!Shortcuts.startShortcut(PKG, words)) { Shortcuts.open(PKG, "PROTON VPN"); return@launch }
-            delay(900); Shortcuts.reclaimFront()
-            if (!changed(8)) AppState.error(if (was) "PROTON VPN IS STILL CONNECTED" else "PROTON VPN DIDN'T CONNECT · OPEN PROTON ONCE TO SIGN IN")
+            if (Shortcuts.startShortcut(PKG, words)) {
+                delay(900); Shortcuts.reclaimFront()
+                if (changed(10)) return@launch
+            }
+            AppState.error(if (was) "PROTON VPN IS STILL CONNECTED" else "PROTON VPN DIDN'T CONNECT · CHECK IT'S SIGNED IN")
         }
     }
 }
