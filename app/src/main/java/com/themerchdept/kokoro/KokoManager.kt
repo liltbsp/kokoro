@@ -137,7 +137,7 @@ object KokoManager {
             Item("BOTTOM\nSCREEN OFF", { "" }, press = { Thor.changeBottomOff(true) }, on = { Thor.bottomOff }, button = true),
         )
         3 -> listOf(
-            Item("AYN BUTTON", { if (!Store.settings.kokoManager) "AYN MENU" else if (Thor.aynAsleep) "KOKOMANAGER · AYN MENU ASLEEP" else "KOKOMANAGER · AYN MENU AWAKE" }, change = { Thor.setManager(!Store.settings.kokoManager) }, press = { Thor.setManager(!Store.settings.kokoManager) }, needsHelper = false),
+            Item("AYN BUTTON", { if (!Store.settings.kokoManager) "AYN MENU" else if (onTop) "KOKOMANAGER · ON TOP" else "KOKOMANAGER · A TO FIX" }, change = { Thor.setManager(!Store.settings.kokoManager) }, press = { if (Store.settings.kokoManager && !onTop && !KokoPointerService.enabled()) { hide(); KokoPointerService.openSettings() } else Thor.setManager(!Store.settings.kokoManager) }, needsHelper = false),
             Item("WI-FI", { "" }, press = { Thor.toggleWifi() }, on = { Thor.wifi }, button = true),
             Item("BLUETOOTH", { "" }, press = { Thor.toggleBluetooth() }, on = { Thor.bluetooth }, button = true),
             Item("AIRPLANE", { "" }, press = { Thor.toggleAirplane() }, on = { Thor.airplane }, button = true),
@@ -189,12 +189,61 @@ object KokoManager {
 
     fun toggle() = if (open) hide() else show()
 
+    /** Opened by the AYN button: AYN's own menu opened with it (underneath KOKOMANAGER). */
+    private var withStockMenu = false
+
+    /** The AYN button: opens KOKOMANAGER, or closes it (AYN's menu closes itself on the same press). */
+    fun aynPress() {
+        if (open) { withStockMenu = false; hide() } else { show(); withStockMenu = open }
+    }
+
+    /** True when KOKOMANAGER is in an accessibility window (above AYN's menu); false in an ordinary overlay. */
+    var onTop by mutableStateOf(false)
+        private set
+    private var warnedTop = false
+
+    /**
+     * The window KOKOMANAGER lives in. With KOKORO's accessibility service on (the KOKOBOARD TRACKPAD switch in
+     * Android's accessibility settings) it's an accessibility overlay, which Android draws above every app
+     * overlay, AYN's menu included. Without it, an ordinary overlay (which AYN's menu can cover).
+     */
+    private fun accessibilityContext(d: android.view.Display): Context? {
+        val svc = KokoPointerService.instance ?: return null
+        return runCatching {
+            if (d.displayId == android.view.Display.DEFAULT_DISPLAY) svc
+            else if (android.os.Build.VERSION.SDK_INT >= 31) svc.createWindowContext(d, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null)
+            else null
+        }.getOrNull()
+    }
+
     fun show() {
         if (open) return
-        if (!Screens.canOverlay()) { Screens.requestOverlay(); return }
         val d = (if (Thor.bottomOff) null else Screens.bottom()) ?: Screens.top() ?: return
-        runCatching {
-            val c = Screens.windowContext(d)
+        if (!attach(d, accessibility = true) && !attach(d, accessibility = false)) { hide(); return }
+        open = true
+        idx = 0; statSel = -1; detail = -1
+        Sfx.play(Sfx.S.SELECT)
+        AppState.scope.launch { Thor.refresh(); ClusterTune.refresh() }
+        Bifrost.refresh(); ProtonVpn.refresh()
+        if (!onTop && !warnedTop && Store.settings.kokoManager) {
+            warnedTop = true
+            AppState.toast("TURN ON KOKOBOARD TRACKPAD IN ACCESSIBILITY SO KOKOMANAGER STAYS ABOVE AYN'S MENU")
+        }
+    }
+
+    /** Puts the KOKOMANAGER window up on [d]; false if Android refused that kind of window. */
+    private fun attach(d: android.view.Display, accessibility: Boolean): Boolean {
+        val c: Context
+        val type: Int
+        if (accessibility) {
+            c = accessibilityContext(d) ?: return false
+            type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        } else {
+            if (!Screens.canOverlay()) { Screens.requestOverlay(); return false }
+            c = Screens.windowContext(d)
+            type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        }
+        return runCatching {
             val w = c.getSystemService(WindowManager::class.java)
             val frame = KeyFrame(c)
             val cv = ComposeView(c)
@@ -205,26 +254,24 @@ object KokoManager {
             frame.isFocusableInTouchMode = true
             val p = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                type,
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT,
             ).apply { gravity = Gravity.TOP or Gravity.START; title = "KOKOMANAGER" }
             w.addView(frame, p)
             frame.requestFocus()
             view = frame; wm = w
-            open = true
-            idx = 0; statSel = -1; detail = -1
-            Sfx.play(Sfx.S.SELECT)
-            AppState.scope.launch { Thor.refresh(); ClusterTune.refresh() }
-            Bifrost.refresh(); ProtonVpn.refresh()
-            if (Store.settings.kokoManager) Thor.takeOver(true)
-        }.onFailure { hide() }
+            onTop = accessibility
+            true
+        }.getOrDefault(false)
     }
 
     fun hide() {
         view?.let { v -> runCatching { wm?.removeView(v) } }
         if (open) Sfx.play(Sfx.S.BACK)
         view = null; wm = null; open = false
+        // closed some other way (B, HOME, a button) while AYN's menu is still up underneath: close that too
+        if (withStockMenu) { withStockMenu = false; Thor.closeStockMenu() }
     }
 
     // ------------------------------------------------------------------ input
