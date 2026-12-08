@@ -299,8 +299,7 @@ object KokoManager {
         view?.let { v -> runCatching { wm?.removeView(v) } }
         if (open) Sfx.play(Sfx.S.BACK)
         view = null; wm = null; open = false
-        // closed some other way (B, HOME, a button) while AYN's menu is still up underneath: close that too
-        if (withStockMenu) { withStockMenu = false; Thor.closeStockMenu() }
+        withStockMenu = false
     }
 
     // ------------------------------------------------------------------ input
