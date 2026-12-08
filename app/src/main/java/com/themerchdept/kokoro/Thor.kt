@@ -440,6 +440,8 @@ object Thor {
 
     private val button = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
+            aynSignalAt = System.currentTimeMillis()
+            aynSignals++
             if (!Store.settings.kokoManager) return
             val down = flag(i, "key_action_down")
             val long = flag(i, "key_isLongPress") == true
@@ -463,6 +465,13 @@ object Thor {
     // helper up). AYN's menu is left running; KOKOMANAGER instead opens in an accessibility window, a layer
     // Android keeps above ordinary app overlays like AYN's menu.
     private val freezeOn get() = File(ctx.cacheDir, "ayn-freeze.on")
+    /** Every AYN-button signal KOKORO receives (any kind), for the check row in KOKOMANAGER. */
+    var aynSignalAt by mutableStateOf(0L)
+        private set
+    var aynSignals by mutableIntStateOf(0)
+        private set
+    /** Last controller/system key the accessibility service saw (to find the AYN button if it's a key). */
+    var lastKey by mutableIntStateOf(0)
     /** When KOKORO last heard the AYN button (0 = never this run). */
     var aynPressedAt by mutableStateOf(0L)
         private set
@@ -501,7 +510,8 @@ object Thor {
     fun install(c: Context) {
         loadProfiles()
         runCatching {
-            ContextCompat.registerReceiver(c, button, IntentFilter("action.tcc.button.key.event"), "android.permission.DUMP", null, ContextCompat.RECEIVER_EXPORTED)
+            // no sender permission required: whatever sends the AYN button's signal on this firmware may not hold one
+            ContextCompat.registerReceiver(c.applicationContext, button, IntentFilter("action.tcc.button.key.event"), null, null, ContextCompat.RECEIVER_EXPORTED)
         }
         Bifrost.resume()
         AppState.scope.launch {
