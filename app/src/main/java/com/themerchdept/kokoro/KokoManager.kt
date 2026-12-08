@@ -140,7 +140,7 @@ object KokoManager {
             Item("AYN BUTTON", { if (!Store.settings.kokoManager) "AYN MENU" else if (onTop) "KOKOMANAGER · ON TOP" else "KOKOMANAGER · A TO FIX" }, change = { Thor.setManager(!Store.settings.kokoManager) }, press = { if (Store.settings.kokoManager && !onTop && !KokoPointerService.enabled()) { hide(); KokoPointerService.openSettings() } else Thor.setManager(!Store.settings.kokoManager) }, needsHelper = false),
             Item("AYN SIGNAL", {
                 val n = Thor.aynSignals
-                (if (n == 0) "NOT HEARD YET" else "HEARD ${(System.currentTimeMillis() - Thor.aynSignalAt) / 1000}S AGO ($n)") + " · KEY ${Thor.lastKey}"
+                (if (n == 0) "NOT HEARD YET" else "HEARD ${(System.currentTimeMillis() - Thor.aynSignalAt) / 1000}S AGO ($n) · ${Thor.aynLastExtras.uppercase()}") + " · KEY ${Thor.lastKey}"
             }, needsHelper = false),
             Item("WI-FI", { "" }, press = { Thor.toggleWifi() }, on = { Thor.wifi }, button = true),
             Item("BLUETOOTH", { "" }, press = { Thor.toggleBluetooth() }, on = { Thor.bluetooth }, button = true),
@@ -577,6 +577,17 @@ object KokoManager {
         val off = it.needsHelper && !Thor.helper
         val fill = if (sel) pal.acc else pal.surf
         val fg = pal.on(fill)
+        val value = it.value()
+        // long read-outs (like AYN SIGNAL) get their own line under the name instead of being cut off
+        if (value.length > 30) {
+            Panel(Modifier.fillMaxWidth().tap("km:" + it.label) { onTap() }, fill = fill, cut = 8f, stroke = if (sel) 2.4f else 1.6f, shadow = if (sel) 4f else 2f) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.u, vertical = 8.u)) {
+                    Tx(it.label, 12f, fg, head = true)
+                    Tx(value, 9f, fg, spacing = 0.6f, maxLines = 4)
+                }
+            }
+            return
+        }
         Panel(Modifier.fillMaxWidth().height(38.u).tap("km:" + it.label) { onTap() }.graphicsLayer { alpha = if (off) 0.45f else 1f },
             fill = fill, cut = 8f, stroke = if (sel) 2.4f else 1.6f, shadow = if (sel) 4f else 2f) {
             Row(Modifier.fillMaxSize().padding(horizontal = 12.u), verticalAlignment = Alignment.CenterVertically) {
@@ -589,7 +600,7 @@ object KokoManager {
                     Spacer(Modifier.width(10.u))
                 }
                 if (it.change != null && sel) { Arrow(true, 8f, fg); Spacer(Modifier.width(6.u)) }
-                Tx(it.value(), 11f, it.tint?.invoke() ?: fg, spacing = 0.8f)
+                Tx(value, 11f, it.tint?.invoke() ?: fg, spacing = 0.8f)
                 if (it.change != null && sel) { Spacer(Modifier.width(6.u)); Arrow(false, 8f, fg) }
             }
         }
