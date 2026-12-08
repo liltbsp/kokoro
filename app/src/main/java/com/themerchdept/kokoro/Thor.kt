@@ -443,11 +443,17 @@ object Thor {
             aynSignalAt = System.currentTimeMillis()
             aynSignals++
             aynLastExtras = i.extras?.keySet()?.sorted()?.joinToString(" ") { k -> "$k=${i.extras?.get(k)}" }?.ifEmpty { null } ?: "NO EXTRAS"
-            if (!Store.settings.kokoManager) return
+            if (!Store.settings.kokoManager) { aynNote("AYN · KOKOMANAGER IS SWITCHED OFF IN ITS QUICK TAB"); return }
             // Any AYN signal opens KOKOMANAGER. Nothing here closes it (B, HOME or CLOSE do), so however many
             // signals one press sends, KOKOMANAGER ends up open. Long press is left to AYN's own app.
             aynPressedAt = System.currentTimeMillis()
-            if (!KokoManager.open) KokoManager.aynPress()
+            aynNote("AYN · " + KokoManager.aynOpen())
+            // Something can shut it straight back (AYN's menu coming up also sends KOKORO a "home"): look again
+            // a few times over the next moment and reopen it if it isn't up.
+            val h = android.os.Handler(android.os.Looper.getMainLooper())
+            for (ms in longArrayOf(350, 800, 1500)) h.postDelayed({
+                if (Store.settings.kokoManager && !KokoManager.showing) aynNote("AYN · IT CLOSED · " + KokoManager.aynOpen())
+            }, ms)
         }
     }
 
@@ -479,6 +485,20 @@ object Thor {
         AppState.scope.launch(Dispatchers.IO) {
             if (PServer.available) PServer.runNow("am force-stop $STOCK; am start-foreground-service -n $STOCK_SERVICE || am startservice -n $STOCK_SERVICE")
         }
+    }
+
+    /**
+     * A short system message on the top screen for each AYN press (shows over any app), so we can see what
+     * KOKORO did with it. Only one at a time.
+     */
+    private var lastNote: android.widget.Toast? = null
+    private var lastNoteText = ""
+    private var lastNoteAt = 0L
+    private fun aynNote(text: String) {
+        val now = System.currentTimeMillis()
+        if (text == lastNoteText && now - lastNoteAt < 400) return // one press's repeat signals
+        lastNoteText = text; lastNoteAt = now
+        runCatching { lastNote?.cancel(); lastNote = android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_SHORT).also { it.show() } }
     }
 
     /** Puts AYN's app back to normal if an earlier build froze it or switched it off. */
