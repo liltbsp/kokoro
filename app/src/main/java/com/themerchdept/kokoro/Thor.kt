@@ -444,17 +444,33 @@ object Thor {
             aynSignals++
             aynLastExtras = i.extras?.keySet()?.sorted()?.joinToString(" ") { k -> "$k=${i.extras?.get(k)}" }?.ifEmpty { null } ?: "NO EXTRAS"
             if (!Store.settings.kokoManager) { aynNote("AYN · KOKOMANAGER IS SWITCHED OFF IN ITS QUICK TAB"); return }
-            // Any AYN signal opens KOKOMANAGER. Nothing here closes it (B, HOME or CLOSE do), so however many
-            // signals one press sends, KOKOMANAGER ends up open. Long press is left to AYN's own app.
+            // Toggle, the way Better Dual Screen Assistant documents it: the press going down does nothing, the
+            // release toggles KOKOMANAGER, a long press is left to AYN. One press can arrive as several signals,
+            // so anything within 0.7 s of the last toggle is ignored. Signals without down/up details count as a release.
+            val down = flag(i, "key_action_down")
+            val long = flag(i, "key_isLongPress") == true
+            val now = SystemClock.uptimeMillis()
+            // hold: KOKOMANAGER closes and the bottom screen turns off (set, not flipped, so AYN doing the same
+            // thing on its side can't cancel it out)
+            if (long) {
+                if (!longHandled) { longHandled = true; lastPress = now; KokoManager.hide(); changeBottomOff(true) }
+                return
+            }
+            if (down == true) { longHandled = false; return }
+            if (longHandled) { longHandled = false; return } // the release that ends a hold
+            if (now - lastPress < 700) return
+            lastPress = now
             aynPressedAt = System.currentTimeMillis()
+            // a press while the bottom screen is off just turns it back on
+            if (sysInt(K_SCREENS, 0) == 1) { changeBottomOff(false); return }
+            if (KokoManager.showing) { KokoManager.hide(); return }
             val what = KokoManager.aynOpen()
             if (what.startsWith("COULDN'T")) aynNote("AYN · $what")
             suppressStock()
-            // Something can shut it straight back (AYN's menu coming up also sends KOKORO a "home"): look again
-            // a few times over the next moment and reopen it if it isn't up.
+            // something can shut it straight back as AYN's menu comes up: look again and reopen it if so
             val h = android.os.Handler(android.os.Looper.getMainLooper())
-            for (ms in longArrayOf(350, 800, 1500)) h.postDelayed({
-                if (Store.settings.kokoManager && !KokoManager.showing) KokoManager.aynOpen()
+            for (ms in longArrayOf(350, 800)) h.postDelayed({
+                if (Store.settings.kokoManager && !KokoManager.showing && SystemClock.uptimeMillis() - lastPress < 1200) KokoManager.aynOpen()
             }, ms)
         }
     }
@@ -504,24 +520,24 @@ object Thor {
     }
 
     /**
-     * Keeps AYN's menu from showing (the way Better Dual Screen Assistant documents it: its app is frozen in
-     * memory, left installed and enabled). No background loop: one short root command when KOKORO starts and on
-     * every AYN press. An awake AYN app is closed outright (which also closes a menu it just opened); when Android
-     * brings it back a moment later, it's frozen before it can draw anything.
+     * Gets AYN's menu off the screen after an AYN press. AYN's app is NOT frozen (0.9.13 did that, and the
+     * controller handling lives in that app, so every button stopped working). Instead, a moment after
+     * KOKOMANAGER opens, AYN's app is restarted, which closes its menu; Android brings its services straight back.
      */
     fun suppressStock() {
         if (!Store.settings.kokoManager) return
         AppState.scope.launch(Dispatchers.IO) {
             if (!PServer.available) return@launch
-            runCatching { freezeOn.writeText("1") }
-            val awake = "for p in \$(pgrep -f $STOCK); do s=\$(cut -d' ' -f3 /proc/\$p/stat 2>/dev/null); [ -n \"\$s\" ] && [ \"\$s\" != T ]"
-            // (also ends any leftover watchdog loop from 0.9.5/0.9.6, which kept the helper busy)
-            PServer.script("pkill -f ayn-freeze.sh\n$awake && kill -9 \$p; done")
-            // Android restarts AYN's service on its own; freeze the new copy as soon as it's there
-            repeat(6) {
-                delay(700)
-                PServer.script("$awake && kill -STOP \$p; done")
-            }
+            delay(450)
+            PServer.script("for p in \$(pgrep -f $STOCK); do kill -9 \$p; done\nam start-foreground-service -n $STOCK_SERVICE || am startservice -n $STOCK_SERVICE")
+        }
+    }
+
+    /** Undoes any freeze from 0.9.5, 0.9.6 or 0.9.13 so AYN's app (and the controller) work normally. */
+    private fun thawStock() {
+        AppState.scope.launch(Dispatchers.IO) {
+            freezeOn.delete()
+            if (PServer.available) PServer.script("pkill -f ayn-freeze.sh\nfor p in \$(pgrep -f $STOCK); do kill -CONT \$p; done")
         }
     }
 
@@ -542,7 +558,7 @@ object Thor {
 
     fun setManager(on: Boolean) {
         Store.update { it.copy(kokoManager = on) }
-        if (!on) { KokoManager.hide(); releaseStock() } else suppressStock()
+        if (!on) { KokoManager.hide(); thawStock(); releaseStock() }
         AppState.toast(if (on) "AYN BUTTON OPENS KOKOMANAGER" else "AYN BUTTON OPENS AYN'S MENU")
     }
 
@@ -557,7 +573,7 @@ object Thor {
             refresh()
             snapshotFlow { AppState.nowPlaying?.id }.distinctUntilChanged().collect { onGame(it) }
         }
+        thawStock()
         releaseStock()
-        AppState.scope.launch { delay(5000); suppressStock() }
     }
 }
