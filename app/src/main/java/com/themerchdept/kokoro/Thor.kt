@@ -202,6 +202,7 @@ object Thor {
             it != NotificationManager.INTERRUPTION_FILTER_ALL && it != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
         }
         readTemps()
+        aynAsleep = stockOff()
     }
 
     // ---- temperatures: straight from sysfs, or via the root helper if the app can't read it ----
@@ -451,8 +452,10 @@ object Thor {
                     val now = SystemClock.uptimeMillis()
                     if (now - lastPress < 200) return
                     lastPress = now
+                    aynPressedAt = System.currentTimeMillis()
                     if (bottomOff) changeBottomOff(false) else KokoManager.toggle()
-                    takeOver(true) // keeps the stock menu asleep if it came back
+                    // if the watchdog isn't holding AYN's menu, close it so it can't sit on top of KOKOMANAGER
+                    if (!stockOff()) { closeStockMenu(); takeOver(true) }
                 }
             }
         }
@@ -465,56 +468,83 @@ object Thor {
     private val freezeDir get() = ctx.cacheDir
     private val freezeOn get() = File(freezeDir, "ayn-freeze.on")
     private val freezePid get() = File(freezeDir, "ayn-freeze.pid")
+    /** Written by the watchdog every pass: "<unix time> <frozen> <total>" AYN processes. */
+    private val freezeBeat get() = File(freezeDir, "ayn-freeze.beat")
     private val freezeScript get() = File(freezeDir, "ayn-freeze.sh")
     /** Only say it once per run: the AYN button retries the takeover on every press. */
     private var warnedFreeze = false
+    /** When KOKORO last heard the AYN button (0 = never this run). */
+    var aynPressedAt by mutableStateOf(0L)
+        private set
+    /** Last check: is the watchdog holding AYN's menu asleep? (refreshed with the other stats) */
+    var aynAsleep by mutableStateOf(false)
+        private set
 
-    /** True while the watchdog is running and AYN's menu is held asleep. */
+    /** True while the watchdog is alive (it checks in several times a second). */
     fun stockOff(): Boolean = freezeOn.exists() && runCatching {
-        val pid = freezePid.readText().trim().toInt()
-        File("/proc/$pid").exists()
+        val t = freezeBeat.readText().trim().split(" ").first().toLong()
+        System.currentTimeMillis() / 1000 - t <= 4
     }.getOrDefault(false)
 
     private fun watchdog(): String {
         val on = freezeOn.absolutePath
         val pidf = freezePid.absolutePath
+        val beat = freezeBeat.absolutePath
+        val d = "${'$'}"
         return """
-            |if [ -f $pidf ] && kill -0 ${'$'}(cat $pidf) 2>/dev/null; then exit 0; fi
-            |echo ${'$'}${'$'} > $pidf; chmod 644 $pidf
+            |old=${d}(cat $pidf 2>/dev/null); [ -n "${d}old" ] && [ "${d}old" != "${d}${d}" ] && kill ${d}old 2>/dev/null
+            |echo ${d}${d} > $pidf; chmod 644 $pidf
             |pm enable $STOCK >/dev/null 2>&1
+            |# start clean: close AYN's app outright, so a menu that was already open can't get stuck on screen
+            |for p in ${d}(pgrep -f $STOCK); do kill -9 ${d}p; done
             |while [ -f $on ] && pidof ${ctx.packageName} >/dev/null; do
-            |  for p in ${'$'}(pgrep -f $STOCK); do
-            |    st=${'$'}(cut -d' ' -f3 /proc/${'$'}p/stat 2>/dev/null)
-            |    [ "${'$'}st" != "T" ] && [ -n "${'$'}st" ] && kill -STOP ${'$'}p
+            |  n=0; f=0
+            |  for p in ${d}(pgrep -f $STOCK); do
+            |    n=${d}((n+1))
+            |    st=${d}(cut -d' ' -f3 /proc/${d}p/stat 2>/dev/null)
+            |    if [ "${d}st" = "T" ]; then f=${d}((f+1)); elif [ -n "${d}st" ]; then kill -STOP ${d}p && f=${d}((f+1)); fi
             |  done
-            |  sleep 1
+            |  echo "${d}(date +%s) ${d}f ${d}n" > $beat; chmod 644 $beat
+            |  sleep 0.3
             |done
-            |for p in ${'$'}(pgrep -f $STOCK); do kill -CONT ${'$'}p; done
-            |rm -f $pidf
+            |for p in ${d}(pgrep -f $STOCK); do kill -CONT ${d}p; done
+            |rm -f $pidf $beat
             |""".trimMargin()
     }
 
+    /** Root jobs go through a small launcher script, so the watchdog runs in the background however the helper runs commands. */
+    private fun startWatchdog() {
+        runCatching {
+            freezeOn.writeText("1")
+            freezeScript.writeText(watchdog() + "\n")
+            freezeScript.setReadable(true, false); freezeDir.setExecutable(true, false)
+        }
+        PServer.script("setsid sh ${freezeScript.absolutePath} </dev/null >/dev/null 2>&1 &")
+    }
+
+    /** Backup: closes AYN's app (and with it its menu) straight away. Android starts its service again by itself. */
+    fun closeStockMenu() {
+        AppState.scope.launch(Dispatchers.IO) {
+            if (PServer.available) PServer.script("for p in \$(pgrep -f $STOCK); do kill -9 \$p; done")
+        }
+    }
+
     /**
-     * On: starts the watchdog that keeps AYN's menu frozen. Off: stops it, thaws AYN's menu and starts its
-     * service again. (Earlier builds switched the app off with `pm disable-user`; the watchdog switches it back on.)
+     * On: starts the watchdog that keeps AYN's menu frozen (it closes AYN's app once first, then freezes it each
+     * time Android starts it again). Off: stops it, thaws AYN's menu and starts its service again.
      */
     fun takeOver(on: Boolean) {
         AppState.scope.launch(Dispatchers.IO) {
             if (on && stockOff()) return@launch
             if (!PServer.available) { withContext(Dispatchers.Main) { AppState.error("THE THOR'S HELPER ISN'T ANSWERING") }; return@launch }
             if (on) {
-                runCatching {
-                    freezeOn.writeText("1")
-                    freezeScript.writeText(watchdog() + "\n")
-                    freezeScript.setReadable(true, false); freezeDir.setExecutable(true, false)
-                }
-                PServer.runNow("setsid sh ${freezeScript.absolutePath} </dev/null >/dev/null 2>&1 &")
-                delay(2500)
+                startWatchdog()
+                delay(3000)
                 if (!stockOff() && !warnedFreeze) { warnedFreeze = true; withContext(Dispatchers.Main) { AppState.error("COULDN'T PUT AYN'S MENU TO SLEEP") } }
             } else {
                 freezeOn.delete()
-                delay(1500)
-                PServer.runNow("for p in \$(pgrep -f $STOCK); do kill -CONT \$p; done; pm enable $STOCK; am start-foreground-service -n $STOCK_SERVICE || am startservice -n $STOCK_SERVICE")
+                delay(1000)
+                PServer.script("for p in \$(pgrep -f $STOCK); do kill -CONT \$p; done\npm enable $STOCK\nam start-foreground-service -n $STOCK_SERVICE || am startservice -n $STOCK_SERVICE")
             }
         }
     }
