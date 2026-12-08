@@ -10,6 +10,12 @@ on:
 permissions:
   contents: write
 
+# Only the newest push may publish: a new push cancels any build still running, so a half-finished
+# build from partway through a multi-file update can never end up as the "latest" release.
+concurrency:
+  group: release
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -56,3 +62,4 @@ jobs:
           target_commitish: ${{ github.sha }}
           files: out/*.apk
           generate_release_notes: true
+          make_latest: true
