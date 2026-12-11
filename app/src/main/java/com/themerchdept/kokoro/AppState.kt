@@ -310,7 +310,7 @@ object AppState {
         val now = android.os.SystemClock.uptimeMillis()
         val gap = now - lastHome
         if (gap < 90) return // both screens heard the same press
-        if (gap < 450) { lastHome = 0; KokoManager.show(); return }
+        if (gap < 450) { lastHome = 0; Siblings.showManager(); return }
         lastHome = now
         goHome()
     }
