@@ -1,5 +1,5 @@
 // Bump this for each version. CI appends the build number (0.2.0-b7) and uses it for versionCode.
-val baseVersion = "0.9.16"
+val baseVersion = "0.10.0"
 val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
 
 plugins {
@@ -34,6 +34,15 @@ android {
         }
     }
 
+    // One codebase, three apps: KOKORO (the launcher), KOKOMANAGER (the AYN-button panel) and KOKOBOARD
+    // (keyboard + trackpad). Each flavor has its own manifest under src/<flavor>/.
+    flavorDimensions += "app"
+    productFlavors {
+        create("kokoro") { dimension = "app"; applicationId = "com.themerchdept.kokoro" }
+        create("manager") { dimension = "app"; applicationId = "com.themerchdept.kokomanager" }
+        create("board") { dimension = "app"; applicationId = "com.themerchdept.kokoboard" }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -53,6 +62,7 @@ android {
         jvmTarget = "17"
     }
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 }
