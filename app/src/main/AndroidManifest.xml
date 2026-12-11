@@ -30,6 +30,9 @@
             <data android:mimeType="*/*" />
         </intent>
         <package android:name="com.odin.dualscreen.assistant" />
+        <package android:name="com.themerchdept.kokoro" />
+        <package android:name="com.themerchdept.kokomanager" />
+        <package android:name="com.themerchdept.kokoboard" />
         <package android:name="com.aure.clustertune" />
         <package android:name="com.moonbench.bifrost" />
         <package android:name="ch.protonvpn.android" />
@@ -60,82 +63,6 @@
         android:supportsRtl="false"
         android:requestLegacyExternalStorage="true"
         android:theme="@style/Theme.Kokoro">
-
-        <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:launchMode="singleTask"
-            android:resizeableActivity="true"
-            android:stateNotNeeded="true"
-            android:screenOrientation="sensorLandscape"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|fontScale"
-            android:windowSoftInputMode="stateAlwaysHidden">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <!-- Lets you pick Flat Y2K as the device home screen -->
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.HOME" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
-
-        <!-- KOKORO's bottom screen. SECONDARY_HOME makes Android use it (not the stock launcher)
-             on the second display when KOKORO is the default home app. -->
-        <activity
-            android:name=".SecondaryActivity"
-            android:exported="true"
-            android:launchMode="singleTop"
-            android:taskAffinity="com.themerchdept.kokoro.secondary"
-            android:excludeFromRecents="true"
-            android:resizeableActivity="true"
-            android:stateNotNeeded="true"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|fontScale"
-            android:windowSoftInputMode="stateAlwaysHidden">
-            <!-- Must NOT be singleTask/singleInstance: Android refuses those as a secondary-display home
-                 and silently falls back to the stock launcher (Quickstep) on the bottom screen. -->
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.SECONDARY_HOME" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
-
-        <!-- KOKOBOARD: KOKORO's own system-wide keyboard -->
-        <service
-            android:name=".KokoBoardIME"
-            android:exported="true"
-            android:label="@string/kokoboard"
-            android:permission="android.permission.BIND_INPUT_METHOD">
-            <intent-filter>
-                <action android:name="android.view.InputMethod" />
-            </intent-filter>
-            <meta-data android:name="android.view.im" android:resource="@xml/kokoboard_method" />
-        </service>
-
-        <!-- Trackpad clicks: taps where the KOKOBOARD cursor points -->
-        <service
-            android:name=".KokoPointerService"
-            android:exported="true"
-            android:label="@string/trackpad_service"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data android:name="android.accessibilityservice" android:resource="@xml/kokopointer_service" />
-        </service>
-
-        <service
-            android:name=".KokoroNotifService"
-            android:exported="true"
-            android:label="Kokoro"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"
