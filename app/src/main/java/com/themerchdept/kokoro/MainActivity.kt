@@ -43,10 +43,17 @@ class App : Application() {
         Store.init(this)
         Sfx.init(this)
         AppState.palette = Palettes.byId(Store.settings.palette)
-        Library.loadCache(this)
-        Perf.applyLite()
-        Thor.install(this)
-        NotifEdge.install()
+        // three apps from one codebase: each starts only its own part
+        when {
+            Siblings.isManager -> Thor.install(this)
+            Siblings.isBoard -> {}
+            else -> {
+                Library.loadCache(this)
+                Perf.applyLite()
+                NotifEdge.install()
+                Thor.kokoroCleanup()
+            }
+        }
     }
 
     override fun onTrimMemory(level: Int) {
