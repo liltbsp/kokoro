@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">KOKOMANAGER</string>
+    <string name="trackpad_service">KOKOMANAGER</string>
+    <string name="trackpad_desc">Keeps KOKOMANAGER ready for the AYN button, lets its panel sit above other menus and lets you drive it with the controller. It doesn\'t read your screen.</string>
+</resources>
