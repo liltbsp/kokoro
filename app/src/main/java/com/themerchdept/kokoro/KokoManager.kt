@@ -144,6 +144,7 @@ object KokoManager {
                     if (!Store.settings.kokoManager) Thor.setManager(true)
                     else if (!onTop && !KokoPointerService.enabled()) { hide(); KokoPointerService.openSettings() }
                 }, needsHelper = false),
+            Item("THEME", { AppState.palette.theme }, change = { d -> setTheme(d) }, press = { setTheme(1) }, needsHelper = false),
             Item("AYN SIGNAL", {
                 val n = Thor.aynSignals
                 (if (n == 0) "NOT HEARD YET" else "HEARD ${(System.currentTimeMillis() - Thor.aynSignalAt) / 1000}S AGO ($n) · ${Thor.aynLastExtras.uppercase()}") + " · KEY ${Thor.lastKey}"
@@ -164,11 +165,18 @@ object KokoManager {
             Item("BIFROST", { "" }, press = { hide(); Shortcuts.open(Bifrost.PKG, "BIFROST") }, needsHelper = false, on = { Bifrost.active.isNotEmpty() }, button = true),
             Item("CLUSTER\nTUNE", { "" }, press = { hide(); ClusterTune.open() }, needsHelper = false, button = true),
             Item("SYSTEM\nSETTINGS", { "" }, press = { hide(); Shortcuts.systemSettings() }, needsHelper = false, button = true),
-            Item("KOKORO\nSETTINGS", { "" }, press = { hide(); openKokoroSettings() }, needsHelper = false, button = true),
+            Item("KOKORO", { "" }, press = { hide(); Siblings.openKokoro() }, needsHelper = false, button = true),
         )
     }
 
     private const val COLS = 4
+
+    fun setTheme(d: Int) {
+        val all = Palettes.all
+        val p = all[(all.indexOf(AppState.palette).coerceAtLeast(0) + d).mod(all.size)]
+        AppState.palette = p
+        Store.update { it.copy(palette = p.id) }
+    }
 
     private fun openKokoroSettings() {
         val c = App.instance
