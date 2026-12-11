@@ -464,30 +464,8 @@ object ConfigPage {
             Opt("RESCAN LIBRARY", "Look for new games and art.", { "" }, press = { AppState.rescan() }),
             Opt("FILE ACCESS", "Needed to read ROMs and music anywhere on the device.",
                 { if (AppState.hasStorage) "GRANTED" else "NEEDED" }, press = { AppState.requestStorage() }),
-            Opt("KOKOBOARD", "KOKORO's own keyboard for every app. Opens on the bottom screen, can jump to the top, and has a trackpad. Press A to walk through setup (turn it on, pick it, allow it over apps, allow trackpad clicks).",
-                { KB.status() }, press = { KB.setup() }),
-            Opt("KEYBOARD SHORTCUT", "Buttons that pop KOKOBOARD's trackpad open from anywhere, even in other apps (needs TRACKPAD CLICKS on). Tap a text box with it to type.",
-                { listOf("OFF", "L3 + R3", "SELECT + L3", "SELECT + R3")[Store.settings.kbShortcut.coerceIn(0, 3)] },
-                change = { d -> Store.update { it.copy(kbShortcut = (it.kbShortcut + d).mod(4)) } }),
-            Opt("TRACKPAD CLICKS", "Lets the trackpad tap where the cursor points (Android accessibility). KOKORO doesn't read your screen.",
-                { if (KokoPointerService.enabled()) "ON" else "NEEDED" }, press = { KokoPointerService.openSettings() }),
-            Opt("CURSOR", "The trackpad pointer: arrow, heart, kunai, katana, spade, shuriken — or your own image (CURSOR FROM FILE).",
-                { Cursors.names[Store.settings.cursor.coerceIn(0, Cursors.names.lastIndex)] }, change = { d ->
-                    val n = if (Cursors.customFile() != null) Cursors.names.size else Cursors.names.size - 1
-                    Store.update { it.copy(cursor = (it.cursor + d).mod(n)) }
-                }),
-            Opt("CURSOR FROM FILE", "Use any image (PNG with transparency works best) as the trackpad cursor. It clicks at the image's top-left corner.",
-                { if (Cursors.customFile() != null) "SET" else "" }, press = {
-                    AppState.pickFile(arrayOf("image/*")) { uri ->
-                        val ctx = AppState.activityRef?.get() ?: App.instance
-                        val ext = if ((ctx.contentResolver.getType(uri) ?: "").contains("png")) "png" else "webp"
-                        AppState.importRaw(uri, java.io.File(Backup.dir(), "cursor.$ext")) { ok ->
-                            if (ok) { Store.update { it.copy(cursor = Cursors.CUSTOM) }; AppState.toast("CURSOR SET") } else AppState.error("COULDN'T SAVE THAT IMAGE")
-                        }
-                    }
-                }),
-            Opt("TRACKPAD SPEED", "How far the cursor moves for each swipe.",
-                { "${Store.settings.trackSpeed}" }, change = { d -> Store.update { it.copy(trackSpeed = (it.trackSpeed + d).coerceIn(1, 5)) } }),
+            Opt("KOKOBOARD", "The keyboard and trackpad are their own app now (KOKOBOARD). Press A to open it and set it up.",
+                { if (Siblings.installed(Siblings.BOARD)) "OPEN" else "NOT INSTALLED" }, press = { Siblings.openBoard() }),
             Opt("NOTIFICATIONS", "Let KOKORO read notifications so they show in its bell, pop-ups and app badges instead of Android's shade. Press A to grant access.",
                 { if (Notifs.hasAccess()) "ON · ${Notifs.count}" else "NEEDS ACCESS" }, press = { if (Notifs.hasAccess()) Notifs.toggle() else Notifs.requestAccess() }),
             Opt("EDGE SWIPE", "Swipe in from the right edge of either screen to open notifications. EVERYWHERE works over any app; EVERYWHERE BUT GAMES leaves game touch screens alone.",
@@ -498,12 +476,8 @@ object ConfigPage {
                 { "${Store.settings.iconThreshold}" }, change = { d -> Store.update { it.copy(iconThreshold = (it.iconThreshold + d * 16).coerceIn(16, 240)) } }),
             Opt("NOTIFICATION POP-UPS", "Show a banner on the showcase screen when something new arrives.",
                 { if (Store.settings.notifPopups) "ON" else "OFF" }, change = { Store.update { it.copy(notifPopups = !it.notifPopups) } }),
-            Opt("KOKOMANAGER", "What the AYN button opens: KOKOMANAGER (performance, fan, lights, screens, quick toggles, stats) or AYN's stock menu. While it's on, AYN's menu app is switched off (turn this off to bring it back, and do that before uninstalling KOKORO).",
-                { if (Store.settings.kokoManager) "ON" else "AYN MENU" }, change = { Thor.setManager(!Store.settings.kokoManager) }),
-            Opt("OPEN KOKOMANAGER", "Open it now on the bottom screen. Long-press the AYN button to turn the bottom screen off; press it again to turn it back on.",
-                { if (Thor.helper) "HELPER OK" else "NO HELPER" }, press = { KokoManager.show() }),
-            Opt("AUTO GAME PROFILES", "Save a performance + fan setting per game in KOKOMANAGER; it switches when the game starts and goes back when you return.",
-                { if (Store.settings.gameProfiles) "ON · ${Thor.profiles.size} SAVED" else "OFF" }, change = { Store.update { it.copy(gameProfiles = !it.gameProfiles) } }),
+            Opt("KOKOMANAGER", "KOKOMANAGER is its own app now (performance, fan, lights, screens, quick toggles, stats, and the AYN button). Press A to open it; double-tap HOME does too.",
+                { if (Siblings.installed(Siblings.MANAGER)) "OPEN" else "NOT INSTALLED" }, press = { Siblings.showManager() }),
             Opt("RESTART KOKORO", "Closes KOKORO completely and opens it again. Handy after changing permissions or if something gets stuck.", { "" },
                 press = { AppState.restart() }),
             Opt("SYSTEM SETTINGS", "Open the Thor's real Android settings.", { "" },
