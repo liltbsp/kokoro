@@ -539,6 +539,19 @@ object Thor {
         }
     }
 
+    /** KOKORO no longer handles the AYN button (KOKOMANAGER's app does): undo anything an older KOKORO froze. */
+    fun kokoroCleanup() {
+        if (freezeOn.exists() || runCatching { ctx.packageManager.getApplicationEnabledSetting(STOCK) >= android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED }.getOrDefault(false)) {
+            freezeOn.delete()
+            AppState.scope.launch(Dispatchers.IO) {
+                delay(3000)
+                // only if KOKOMANAGER isn't installed to look after it
+                if (!Siblings.installed(Siblings.MANAGER) && PServer.available)
+                    PServer.script("for p in \$(pgrep -f $STOCK); do kill -CONT \$p; done\npm enable $STOCK")
+            }
+        }
+    }
+
     /** Undoes any freeze so AYN's app works normally (when the AYN button is handed back to AYN). */
     private fun thawStock() {
         AppState.scope.launch(Dispatchers.IO) {
