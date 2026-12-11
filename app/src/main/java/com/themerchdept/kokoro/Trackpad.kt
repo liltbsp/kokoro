@@ -46,7 +46,10 @@ class KokoPointerService : AccessibilityService() {
         // stays out of the way entirely.
         watch?.cancel()
         watch = AppState.scope.launch {
-            androidx.compose.runtime.snapshotFlow { (Store.settings.kbShortcut != 0 && AppState.nowPlaying == null) || KokoManager.open }
+            androidx.compose.runtime.snapshotFlow {
+                // KOKOMANAGER's app: only while its panel is open. KOKOBOARD's app: while the trackpad shortcut is on.
+                if (Siblings.isManager) KokoManager.open else Store.settings.kbShortcut != 0 && AppState.nowPlaying == null
+            }
                 .distinctUntilChanged()
                 .collect { filter -> setKeyFilter(filter) }
         }
@@ -76,7 +79,7 @@ class KokoPointerService : AccessibilityService() {
         // KOKOMANAGER's window may not get key focus as an accessibility overlay: hand it the controller directly
         if (e.action == android.view.KeyEvent.ACTION_DOWN) Thor.lastKey = e.keyCode
         // only while KOKOMANAGER is really on screen; otherwise the controller goes to whatever you're playing
-        if (KokoManager.showing) return KokoManager.onKey(e)
+        if (Siblings.isManager) return KokoManager.showing && KokoManager.onKey(e)
         val combo = when (Store.settings.kbShortcut) {
             1 -> setOf(android.view.KeyEvent.KEYCODE_BUTTON_THUMBL, android.view.KeyEvent.KEYCODE_BUTTON_THUMBR)
             2 -> setOf(android.view.KeyEvent.KEYCODE_BUTTON_SELECT, android.view.KeyEvent.KEYCODE_BUTTON_THUMBL)
@@ -128,7 +131,7 @@ class KokoPointerService : AccessibilityService() {
         fun openSettings() {
             val ctx = AppState.activityRef?.get() ?: App.instance
             runCatching { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            AppState.toast("TURN ON 'KOKOBOARD TRACKPAD' UNDER INSTALLED APPS / SERVICES")
+            AppState.toast(if (Siblings.isManager) "TURN ON 'KOKOMANAGER' UNDER INSTALLED APPS / SERVICES" else "TURN ON 'KOKOBOARD TRACKPAD' UNDER INSTALLED APPS / SERVICES")
         }
     }
 }
