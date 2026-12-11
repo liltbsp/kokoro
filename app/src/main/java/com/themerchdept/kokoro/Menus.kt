@@ -24,7 +24,7 @@ object QuickMenu {
     private val items = listOf(
         Item("HOME", G.STAR) { AppState.goHome(); Sfx.play(Sfx.S.BACK) },
         Item("SEARCH", G.SEARCH) { open(Page.Search) },
-        Item("KOKOMANAGER", G.METER) { AppState.quick = false; KokoManager.show() },
+        Item("KOKOMANAGER", G.METER) { AppState.quick = false; Siblings.showManager() },
         Item("NOTIFICATIONS", G.BELL) { AppState.quick = false; Notifs.toggle() },
         Item("SETTINGS", G.GEAR) { open(Page.Config) },
         Item("APPS", G.GRID) { open(Page.Apps) },
