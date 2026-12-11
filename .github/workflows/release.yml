@@ -47,7 +47,9 @@ jobs:
           VERSION=$(grep -m1 'val baseVersion' app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
           echo "TAG=v${VERSION}-b${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk "out/kokoro-${VERSION}-b${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/kokoro/release/app-kokoro-release.apk "out/kokoro-${VERSION}-b${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/manager/release/app-manager-release.apk "out/kokomanager-${VERSION}-b${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/board/release/app-board-release.apk "out/kokoboard-${VERSION}-b${GITHUB_RUN_NUMBER}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
