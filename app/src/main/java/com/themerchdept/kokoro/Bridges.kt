@@ -67,11 +67,11 @@ object Shortcuts {
 
     /** The app that was last in front on the top screen (from KOKORO's accessibility service). */
     @Volatile private var frontPkg: String? = null
-    private val notFront = setOf("com.android.systemui", "android", Thor.STOCK, "net.blip.android", ProtonVpn.PKG)
+    private val notFront = setOf("com.android.systemui", "android", Thor.STOCK, "net.blip.android", ProtonVpn.PKG, "com.themerchdept.kokomanager")
 
     fun noteForeground(pkg: String, cls: String) {
         if (pkg in notFront) return
-        if (pkg == ctx.packageName && "MainActivity" !in cls) return // KOKORO's bottom screen or its pop-ups
+        if (pkg == Siblings.KOKORO && "MainActivity" !in cls) return // KOKORO's bottom screen or its pop-ups
         frontPkg = pkg
     }
 
@@ -79,9 +79,10 @@ object Shortcuts {
     fun reclaimFront() {
         runCatching {
             val pkg = frontPkg ?: if (AppState.nowPlaying != null) Emulators.lastPkg else null
-            val back = pkg?.takeIf { it != ctx.packageName }?.let { ctx.packageManager.getLaunchIntentForPackage(it) }
+            val back = pkg?.takeIf { it != ctx.packageName && it != Siblings.KOKORO }?.let { ctx.packageManager.getLaunchIntentForPackage(it) }
             if (back != null) ctx.startActivity(back.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), topOpts())
-            else ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT), topOpts())
+            else if (Siblings.isKokoro) ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT), topOpts())
+            else ctx.packageManager.getLaunchIntentForPackage(Siblings.KOKORO)?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), topOpts()) }
         }
     }
 
@@ -304,4 +305,31 @@ object Bifrost {
         if (active.isEmpty() || !installed) return
         AppState.scope.launch { delay(5000); if (active.isNotEmpty()) play(active) }
     }
+}
+
+
+/** KOKORO, KOKOMANAGER and KOKOBOARD are three apps built from this code; this opens one from another. */
+object Siblings {
+    const val KOKORO = "com.themerchdept.kokoro"
+    const val MANAGER = "com.themerchdept.kokomanager"
+    const val BOARD = "com.themerchdept.kokoboard"
+
+    val isKokoro get() = BuildConfig.FLAVOR == "kokoro"
+    val isManager get() = BuildConfig.FLAVOR == "manager"
+    val isBoard get() = BuildConfig.FLAVOR == "board"
+
+    fun installed(pkg: String) = Shortcuts.installed(pkg)
+
+    fun open(pkg: String, name: String) {
+        val ctx = App.instance
+        val i = ctx.packageManager.getLaunchIntentForPackage(pkg)
+        if (i == null) { AppState.error("$name ISN'T INSTALLED · GET IT FROM THE KOKORO RELEASES"); return }
+        runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { AppState.error("CAN'T OPEN $name") }
+    }
+
+    /** Pops KOKOMANAGER open (its launcher just shows the panel and steps aside). */
+    fun showManager() = open(MANAGER, "KOKOMANAGER")
+    fun openBoard() = open(BOARD, "KOKOBOARD")
+    fun openKokoro() = open(KOKORO, "KOKORO")
 }
