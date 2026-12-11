@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- KOKOMANAGER's icon: pops the panel open (or shows setup until it's ready) -->
+        <activity
+            android:name=".ManagerActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Kokoro.Panel"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|fontScale">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Keeps KOKOMANAGER running for the AYN button and lets its panel sit above AYN's menu -->
+        <service
+            android:name=".KokoPointerService"
+            android:exported="true"
+            android:label="@string/trackpad_service"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/kokopointer_service" />
+        </service>
+    </application>
+</manifest>
