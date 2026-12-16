@@ -131,6 +131,7 @@ class ManagerActivity : SetupActivity() {
         SetupRow("1 · SHOW OVER APPS", { if (Screens.canOverlay()) "ALLOWED" else "A TO ALLOW" }, press = { Screens.requestOverlay() }),
         SetupRow("2 · ACCESSIBILITY", { if (KokoPointerService.enabled()) "ON" else "A · TURN ON 'KOKOMANAGER'" }, press = { KokoPointerService.openSettings() }),
         SetupRow("THE THOR'S HELPER", { if (PServer.available) "ANSWERING" else "NOT ANSWERING" }),
+        SetupRow("AYN MENU APP", { Thor.stockState }),
         SetupRow("AYN BUTTON", { if (Store.settings.kokoManager) "KOKOMANAGER" else "AYN MENU" }, change = { Thor.setManager(!Store.settings.kokoManager) }),
         SetupRow("THEME", { AppState.palette.theme }, change = { d -> cycleTheme(d) }),
         SetupRow("OPEN KOKOMANAGER", { if (ready) "" else "FINISH 1 + 2 FIRST" }, press = { if (ready) { KokoManager.show(); finish() } else AppState.error("FINISH 1 AND 2 FIRST") }),
