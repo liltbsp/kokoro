@@ -463,7 +463,7 @@ object Thor {
             aynPressedAt = System.currentTimeMillis()
             // a press while the bottom screen is off just turns it back on
             if (sysInt(K_SCREENS, 0) == 1) { changeBottomOff(false); return }
-            if (KokoManager.showing) { KokoManager.hide(); return }
+            if (KokoManager.showing) { KokoManager.hide(); return } // hide() also clears AYN's menu
             val what = KokoManager.aynOpen()
             if (what.startsWith("COULDN'T")) aynNote("AYN · $what")
             suppressStock()
@@ -530,8 +530,10 @@ object Thor {
         AppState.scope.launch(Dispatchers.IO) {
             if (!PServer.available) return@launch
             runCatching { freezeOn.writeText("1") }
-            // an awake copy may be showing its menu right now: close it; the keeper freezes the copy Android brings back
-            PServer.script("pkill -f ayn-freeze.sh\n$AWAKE && kill -9 \$p; done")
+            // Close it outright, frozen or not: a menu that opened just before the keeper froze it would otherwise
+            // stay stuck on screen. Android brings the app back by itself and the keeper freezes the new copy.
+            delay(250)
+            PServer.script("pkill -f ayn-freeze.sh\nfor p in \$(pgrep -f $STOCK); do kill -9 \$p; done")
         }
     }
 
@@ -570,7 +572,7 @@ object Thor {
                         }
                     }.getOrDefault("HELPER NOT RUNNING COMMANDS")
                 } else stockState = if (!Store.settings.kokoManager) "LEFT ALONE (AYN MENU)" else "NO HELPER"
-                delay(1100)
+                delay(400)
             }
         }
     }
