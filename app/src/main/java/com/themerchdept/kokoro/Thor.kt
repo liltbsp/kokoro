@@ -530,24 +530,47 @@ object Thor {
         AppState.scope.launch(Dispatchers.IO) {
             if (!PServer.available) return@launch
             runCatching { freezeOn.writeText("1") }
-            val awake = "for p in \$(pgrep -f $STOCK); do s=\$(cut -d' ' -f3 /proc/\$p/stat 2>/dev/null); [ -n \"\$s\" ] && [ \"\$s\" != T ]"
-            PServer.script("pkill -f ayn-freeze.sh\n$awake && kill -9 \$p; done")
-            repeat(8) {
-                delay(700)
-                PServer.script("$awake && kill -STOP \$p; done")
-            }
+            // an awake copy may be showing its menu right now: close it; the keeper freezes the copy Android brings back
+            PServer.script("pkill -f ayn-freeze.sh\n$AWAKE && kill -9 \$p; done")
         }
     }
 
-    /** KOKORO no longer handles the AYN button (KOKOMANAGER's app does): undo anything an older KOKORO froze. */
-    fun kokoroCleanup() {
-        if (freezeOn.exists() || runCatching { ctx.packageManager.getApplicationEnabledSetting(STOCK) >= android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED }.getOrDefault(false)) {
-            freezeOn.delete()
-            AppState.scope.launch(Dispatchers.IO) {
-                delay(3000)
-                // only if KOKOMANAGER isn't installed to look after it
-                if (!Siblings.installed(Siblings.MANAGER) && PServer.available)
-                    PServer.script("for p in \$(pgrep -f $STOCK); do kill -CONT \$p; done\npm enable $STOCK")
+    /** Shell loop head: each awake Dual Screen Assistant process (not frozen, state isn't T). */
+    private val AWAKE = "for p in \$(pgrep -f $STOCK); do s=\$(cut -d' ' -f3 /proc/\$p/stat 2>/dev/null); [ -n \"\$s\" ] && [ \"\$s\" != T ]"
+    private val stateFile get() = File(ctx.cacheDir, "ayn-state.txt")
+
+    /** Live status of Dual Screen Assistant, from the keeper's last check (shown in KOKOMANAGER and its setup). */
+    var stockState by mutableStateOf("NOT CHECKED YET")
+        private set
+
+    /**
+     * The keeper: every 1.5 s, one quick root command freezes any awake copy of Dual Screen Assistant (Android
+     * restarts it at its own pace, sometimes many seconds later) and writes what it saw. Short commands only,
+     * so the Thor's helper is never tied up.
+     */
+    private fun startKeeper() {
+        AppState.scope.launch(Dispatchers.IO) {
+            delay(4000)
+            while (true) {
+                if (Store.settings.kokoManager && PServer.available) {
+                    val f = stateFile.absolutePath
+                    PServer.script(
+                        "n=0; a=0\nfor p in \$(pgrep -f $STOCK); do n=\$((n+1)); s=\$(cut -d' ' -f3 /proc/\$p/stat 2>/dev/null); " +
+                            "if [ \"\$s\" != T ] && [ -n \"\$s\" ]; then a=\$((a+1)); kill -STOP \$p; fi; done\n" +
+                            "echo \"\$(date +%s) \$a \$n\" > $f; chmod 644 $f",
+                    )
+                    delay(400)
+                    stockState = runCatching {
+                        val (at, woke, total) = stateFile.readText().trim().split(" ").map { it.toLong() }
+                        when {
+                            System.currentTimeMillis() / 1000 - at > 10 -> "HELPER NOT RUNNING COMMANDS"
+                            total == 0L -> "NOT RUNNING"
+                            woke > 0L -> "WAS AWAKE · FROZE IT"
+                            else -> "ASLEEP"
+                        }
+                    }.getOrDefault("HELPER NOT RUNNING COMMANDS")
+                } else stockState = if (!Store.settings.kokoManager) "LEFT ALONE (AYN MENU)" else "NO HELPER"
+                delay(1100)
             }
         }
     }
@@ -594,5 +617,6 @@ object Thor {
         }
         releaseStock()
         AppState.scope.launch { delay(5000); suppressStock() }
+        startKeeper()
     }
 }
