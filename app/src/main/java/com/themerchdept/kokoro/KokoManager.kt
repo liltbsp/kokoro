@@ -145,6 +145,7 @@ object KokoManager {
                     else if (!onTop && !KokoPointerService.enabled()) { hide(); KokoPointerService.openSettings() }
                 }, needsHelper = false),
             Item("THEME", { AppState.palette.theme }, change = { d -> setTheme(d) }, press = { setTheme(1) }, needsHelper = false),
+            Item("AYN MENU APP", { Thor.stockState }, needsHelper = false),
             Item("AYN SIGNAL", {
                 val n = Thor.aynSignals
                 (if (n == 0) "NOT HEARD YET" else "HEARD ${(System.currentTimeMillis() - Thor.aynSignalAt) / 1000}S AGO ($n) · ${Thor.aynLastExtras.uppercase()}") + " · KEY ${Thor.lastKey}"
