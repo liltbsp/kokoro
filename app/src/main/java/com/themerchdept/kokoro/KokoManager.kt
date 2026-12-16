@@ -309,6 +309,8 @@ object KokoManager {
         if (open) Sfx.play(Sfx.S.BACK)
         view = null; wm = null; open = false
         withStockMenu = false
+        // closing KOKOMANAGER any way (B, HOME, CLOSE) also clears AYN's menu if it got through
+        if (Siblings.isManager) Thor.suppressStock()
     }
 
     // ------------------------------------------------------------------ input
