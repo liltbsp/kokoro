@@ -460,7 +460,16 @@ object Thor {
     }
 
     private val wake = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) { if (Store.settings.kokoManager) wakeStock() }
+        override fun onReceive(c: Context, i: Intent) {
+            // KOKOMANAGER only ever touches the AYN button: around sleep it closes its panel and lets go of the controller
+            if (i.action == Intent.ACTION_SCREEN_OFF) {
+                if (KokoManager.open) KokoManager.hide()
+                KokoPointerService.instance?.releaseKeys()
+                return
+            }
+            KokoPointerService.instance?.releaseKeys()
+            if (Store.settings.kokoManager) wakeStock()
+        }
     }
 
     private val button = object : BroadcastReceiver() {
@@ -681,7 +690,7 @@ object Thor {
         // frozen (the buttons stayed dead until an AYN press restarted it). Restart it the moment the screen comes
         // on, the same way an AYN press does; the keeper freezes the fresh copy again.
         runCatching {
-            ContextCompat.registerReceiver(c.applicationContext, wake, IntentFilter(Intent.ACTION_SCREEN_ON), ContextCompat.RECEIVER_NOT_EXPORTED)
+            ContextCompat.registerReceiver(c.applicationContext, wake, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) }, ContextCompat.RECEIVER_NOT_EXPORTED)
         }
     }
 }
