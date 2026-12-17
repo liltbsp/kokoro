@@ -19,6 +19,10 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
 
+    <!-- KOKORO, KOKOMANAGER and KOKOBOARD talk to each other (e.g. SWAP SCREENS); only apps with the same signature -->
+    <permission android:name="com.themerchdept.kokoro.permission.SIBLINGS" android:protectionLevel="signature" />
+    <uses-permission android:name="com.themerchdept.kokoro.permission.SIBLINGS" />
+
     <!-- Package visibility: every launchable app (app drawer + emulator detection) -->
     <queries>
         <intent>
