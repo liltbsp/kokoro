@@ -154,9 +154,13 @@ object Thor {
         pad = sysInt(K_PAD, pad)
         direct = sysInt(K_DIRECT, 0) == 1
         bottomOff = sysInt(K_SCREENS, 0) == 1
-        brightness = sysInt(Settings.System.SCREEN_BRIGHTNESS, brightness)
-        subBrightness = sysInt(K_SUB_BRIGHT, subBrightness)
-        subVolume = sysInt(K_SUB_VOLUME, subVolume)
+        // not while a slider is being moved (the settings lag behind and would make it jump back)
+        val held = SystemClock.uptimeMillis() < holdUntil
+        if (!held) {
+            brightness = sysInt(Settings.System.SCREEN_BRIGHTNESS, brightness)
+            subBrightness = sysInt(K_SUB_BRIGHT, subBrightness)
+            subVolume = sysInt(K_SUB_VOLUME, subVolume)
+        }
 
         ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { b ->
             val lvl = b.getIntExtra(BatteryManager.EXTRA_LEVEL, 0)
@@ -201,7 +205,7 @@ object Thor {
         if (gpuMaxMhz == 0) gpuMaxMhz = runCatching { File("/sys/class/kgsl/kgsl-3d0/max_gpuclk").readText().trim().toLong().let { (it / 1_000_000).toInt() } }.getOrDefault(0)
 
         val am = ctx.getSystemService(AudioManager::class.java)
-        volume = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        if (SystemClock.uptimeMillis() >= holdUntil) volume = am.getStreamVolume(AudioManager.STREAM_MUSIC)
         volumeMax = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
 
         wifi = globalInt("wifi_on", 0) != 0
@@ -317,6 +321,34 @@ object Thor {
     fun changeVolume(v: Int) {
         volume = v.coerceIn(0, volumeMax)
         runCatching { ctx.getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0) }
+    }
+
+    @Volatile private var holdUntil = 0L
+    private fun hold() { holdUntil = SystemClock.uptimeMillis() + 2500 }
+
+    /**
+     * Brightness for [target] (0 top, 1 bottom, 2 both) from a slider, [f] 0..1. Each screen is set on its own
+     * through [Bright]; while dragging ([final] false) it's a smooth temporary level, on release it sticks.
+     */
+    fun screenBright(target: Int, f: Float, final: Boolean) {
+        hold()
+        val v = (f * 255 + 0.5f).toInt().coerceIn(1, 255)
+        if (target != 1) { brightness = v; Bright.send(android.view.Display.DEFAULT_DISPLAY, f, final) }
+        if (target != 0) { subBrightness = v; Bright.send(Screens.bottom()?.displayId ?: 4, f, final) }
+        if (final) AppState.scope.launch {
+            // manual brightness (auto would fight it); keep AYN's own note of the bottom level in step
+            PServer.run("settings put system screen_brightness_mode 0" + if (target != 0) "; settings put system $K_SUB_BRIGHT $v" else "")
+        }
+    }
+
+    /** Volume from a slider: the top (media) volume moves live; the bottom screen's is written on release. */
+    fun screenVolume(target: Int, f: Float, final: Boolean) {
+        hold()
+        if (target != 1) { val v = (f * volumeMax + 0.5f).toInt().coerceIn(0, volumeMax); if (v != volume) changeVolume(v) }
+        if (target != 0) {
+            subVolume = (f * 15 + 0.5f).toInt().coerceIn(0, 15)
+            if (final) AppState.scope.launch { PServer.putSystem(K_SUB_VOLUME, subVolume) }
+        }
     }
 
     /** Brightness 0..255 for [target]: 0 top, 1 bottom, 2 both. */
