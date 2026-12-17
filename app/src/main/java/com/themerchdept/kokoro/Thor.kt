@@ -47,6 +47,8 @@ object Thor {
     private const val K_PAD = "controller_style_type"        // 0 xbox, 1 odin, 2 off
     private const val K_DIRECT = "is_charging_separation"    // 0/1
     private const val K_SCREENS = "dual_screen_display_mode" // 0 both on, 1 bottom off
+    private const val K_SUB_BRIGHT = "sub_screen_brightness"       // 0..255, bottom screen
+    private const val K_SUB_VOLUME = "secondary_screen_volume_level" // 0..15, apps on the bottom screen
 
     val perfNames = listOf("STANDARD", "PERFORMANCE", "HIGH")
     val fanModes = listOf(0, 1, 4, 5, 6)
@@ -122,6 +124,11 @@ object Thor {
         private set
     var brightness by mutableIntStateOf(128)
         private set
+    /** Bottom screen brightness 0..255 and bottom-screen app volume 0..15 (AYN's own system settings). */
+    var subBrightness by mutableIntStateOf(128)
+        private set
+    var subVolume by mutableIntStateOf(8)
+        private set
     var wifi by mutableStateOf(false)
         private set
     var bluetooth by mutableStateOf(false)
@@ -148,6 +155,8 @@ object Thor {
         direct = sysInt(K_DIRECT, 0) == 1
         bottomOff = sysInt(K_SCREENS, 0) == 1
         brightness = sysInt(Settings.System.SCREEN_BRIGHTNESS, brightness)
+        subBrightness = sysInt(K_SUB_BRIGHT, subBrightness)
+        subVolume = sysInt(K_SUB_VOLUME, subVolume)
 
         ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { b ->
             val lvl = b.getIntExtra(BatteryManager.EXTRA_LEVEL, 0)
@@ -310,6 +319,18 @@ object Thor {
         runCatching { ctx.getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0) }
     }
 
+    /** Brightness 0..255 for [target]: 0 top, 1 bottom, 2 both. */
+    fun changeBrightnessOn(target: Int, v: Int) {
+        if (target != 1) changeBrightness(v)
+        if (target != 0) { subBrightness = v.coerceIn(1, 255); write(K_SUB_BRIGHT, subBrightness) }
+    }
+
+    /** Volume for [target]: 0 top (the Thor's media volume), 1 apps on the bottom screen (0..15), 2 both. */
+    fun changeVolumeOn(target: Int, v: Int) {
+        if (target != 1) changeVolume(v)
+        if (target != 0) { subVolume = (if (target == 2) v * 15 / volumeMax.coerceAtLeast(1) else v).coerceIn(0, 15); write(K_SUB_VOLUME, subVolume) }
+    }
+
     fun changeBrightness(v: Int) {
         brightness = v.coerceIn(1, 255)
         AppState.scope.launch {
@@ -439,7 +460,7 @@ object Thor {
     }
 
     private val wake = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) { if (Store.settings.kokoManager) suppressStock() }
+        override fun onReceive(c: Context, i: Intent) { if (Store.settings.kokoManager) wakeStock() }
     }
 
     private val button = object : BroadcastReceiver() {
@@ -541,6 +562,21 @@ object Thor {
         }
     }
 
+    /** Until when the keeper leaves Dual Screen Assistant awake (it gets a few seconds to wake up with the Thor). */
+    @Volatile private var graceUntil = 0L
+
+    /**
+     * The Thor woke up: let Dual Screen Assistant run for 5 seconds so it can do its part of the wake-up (the
+     * controller and which screen gets the buttons), which it can't do frozen. It handles the wake-up it missed
+     * as soon as it's thawed. Then the keeper freezes it again.
+     */
+    private fun wakeStock() {
+        graceUntil = SystemClock.uptimeMillis() + 5000
+        AppState.scope.launch(Dispatchers.IO) {
+            if (PServer.available) PServer.script("for p in \$(pgrep -f $STOCK); do kill -CONT \$p; done")
+        }
+    }
+
     /** Shell loop head: each awake Dual Screen Assistant process (not frozen, state isn't T). */
     private val AWAKE = "for p in \$(pgrep -f $STOCK); do s=\$(cut -d' ' -f3 /proc/\$p/stat 2>/dev/null); [ -n \"\$s\" ] && [ \"\$s\" != T ]"
     private val stateFile get() = File(ctx.cacheDir, "ayn-state.txt")
@@ -560,6 +596,8 @@ object Thor {
             while (true) {
                 // asleep: nothing to guard (and no battery spent checking)
                 if (!ctx.getSystemService(android.os.PowerManager::class.java).isInteractive) { delay(1500); continue }
+                // just woke: leave it awake for its wake-up work
+                if (SystemClock.uptimeMillis() < graceUntil) { stockState = "AWAKE · WAKING UP WITH THE THOR"; delay(500); continue }
                 if (Store.settings.kokoManager && PServer.available) {
                     val f = stateFile.absolutePath
                     PServer.script(
