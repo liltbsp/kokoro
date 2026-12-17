@@ -438,6 +438,10 @@ object Thor {
         else -> null
     }
 
+    private val wake = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) { if (Store.settings.kokoManager) suppressStock() }
+    }
+
     private val button = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             aynSignalAt = System.currentTimeMillis()
@@ -554,6 +558,8 @@ object Thor {
         AppState.scope.launch(Dispatchers.IO) {
             delay(4000)
             while (true) {
+                // asleep: nothing to guard (and no battery spent checking)
+                if (!ctx.getSystemService(android.os.PowerManager::class.java).isInteractive) { delay(1500); continue }
                 if (Store.settings.kokoManager && PServer.available) {
                     val f = stateFile.absolutePath
                     PServer.script(
@@ -633,5 +639,11 @@ object Thor {
         releaseStock()
         AppState.scope.launch { delay(5000); suppressStock() }
         startKeeper()
+        // Waking the Thor: Dual Screen Assistant does part of the controller's wake-up, which it can't do while
+        // frozen (the buttons stayed dead until an AYN press restarted it). Restart it the moment the screen comes
+        // on, the same way an AYN press does; the keeper freezes the fresh copy again.
+        runCatching {
+            ContextCompat.registerReceiver(c.applicationContext, wake, IntentFilter(Intent.ACTION_SCREEN_ON), ContextCompat.RECEIVER_NOT_EXPORTED)
+        }
     }
 }
