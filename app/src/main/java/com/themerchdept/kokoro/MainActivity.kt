@@ -52,6 +52,7 @@ class App : Application() {
                 Perf.applyLite()
                 NotifEdge.install()
                 Thor.kokoroCleanup()
+                Siblings.listen(this)
             }
         }
     }
