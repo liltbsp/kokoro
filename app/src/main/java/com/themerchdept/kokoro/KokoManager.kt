@@ -445,13 +445,14 @@ object KokoManager {
             while (true) { Thor.refresh(); ProtonVpn.refresh(); sample(); clock = System.currentTimeMillis(); delay(2000) }
         }
         val enter by animateFloatAsState(if (open) 1f else 0f, tween(220), label = "kmIn")
+        val swipe = 60.u
         Box(Modifier.fillMaxSize().background(pal.field).graphicsLayer { alpha = enter; translationY = (1f - enter) * 40f }
             // swipe left / right anywhere (except on a slider) to change page
             .pointerInput(Unit) {
                 var acc = 0f
                 detectHorizontalDragGestures(
                     onDragStart = { acc = 0f },
-                    onDragEnd = { if (abs(acc) > 60.u.toPx()) flip(if (acc < 0) 1 else -1) },
+                    onDragEnd = { if (abs(acc) > swipe.toPx()) flip(if (acc < 0) 1 else -1) },
                 ) { _, dx -> acc += dx }
             }) {
             Halftone(14, 6, 14f, 4f, Modifier.align(Alignment.BottomEnd).padding(10.u), alpha = 0.25f)
