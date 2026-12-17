@@ -55,15 +55,18 @@ class KokoPointerService : AccessibilityService() {
         }
     }
 
-    private fun setKeyFilter(on: Boolean) {
+    private fun setKeyFilter(on: Boolean, force: Boolean = false) {
         runCatching {
             val info = serviceInfo ?: return
             val f = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
             val want = if (on) info.flags or f else info.flags and f.inv()
-            if (want != info.flags) { info.flags = want; serviceInfo = info }
+            if (force || want != info.flags) { info.flags = want; serviceInfo = info }
             if (!on) { down.clear(); swallowed.clear() }
         }
     }
+
+    /** KOKOMANAGER: let go of the controller completely unless the panel is really on screen. */
+    fun releaseKeys() = setKeyFilter(Siblings.isManager && KokoManager.open, force = true)
     /** Remembers which app is in front, so "open behind" can hand the screen back to it. */
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val e = event ?: return
