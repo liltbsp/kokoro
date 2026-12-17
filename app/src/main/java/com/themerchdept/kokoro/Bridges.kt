@@ -141,6 +141,45 @@ object ProtonVpn {
 }
 
 /**
+ * PULSE (keiretrogaming's performance app). It has no public API, so KOKOMANAGER drives it the way you would:
+ * its quick-settings tile (which steps through power tiers when it's set to cycle) and opening the app.
+ * Found by its app name, so it works whatever its package is called.
+ */
+object Pulse {
+    @Volatile private var cached: String? = null
+
+    fun pkg(): String? = cached ?: runCatching {
+        val pm = App.instance.packageManager
+        pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .filter { it.loadLabel(pm).toString().trim().startsWith("pulse", ignoreCase = true) }
+            // more than one "Pulse"? the one with a quick-settings tile is PULSE
+            .let { l -> l.firstOrNull { tile(it.activityInfo.packageName) != null } ?: l.firstOrNull() }
+            ?.activityInfo?.packageName
+    }.getOrNull()?.also { cached = it }
+
+    val installed get() = pkg() != null
+
+    private fun tile(p: String): String? = runCatching {
+        App.instance.packageManager.queryIntentServices(Intent("android.service.quicksettings.action.QS_TILE").setPackage(p), 0)
+            .firstOrNull()?.serviceInfo?.let { "${it.packageName}/${it.name}" }
+    }.getOrNull()
+
+    fun open() {
+        val p = pkg() ?: run { AppState.error("PULSE ISN'T INSTALLED"); return }
+        Siblings.open(p, "PULSE")
+    }
+
+    /** Taps PULSE's quick-settings tile through the Thor's helper (adding it to the shade first if needed). */
+    fun nextTier() {
+        val p = pkg() ?: run { AppState.error("PULSE ISN'T INSTALLED"); return }
+        val t = tile(p)
+        if (t == null || !PServer.available) { AppState.error("PULSE'S TILE ISN'T REACHABLE · OPENING PULSE"); open(); return }
+        AppState.scope.launch { PServer.run("cmd statusbar add-tile $t; cmd statusbar click-tile $t") }
+        AppState.toast("PULSE · NEXT POWER TIER")
+    }
+}
+
+/**
  * ClusterTune (CPU/GPU limits). Its content-provider API lists and applies profiles; the first time,
  * ClusterTune asks you to allow KOKORO.
  */
@@ -329,6 +368,32 @@ object Siblings {
     }
 
     /** Pops KOKOMANAGER open (its launcher just shows the panel and steps aside). */
+    /** KOKOMANAGER's SWAP SCREENS: asks KOKORO (if it's running) to swap its two screens, like a single Select tap. */
+    const val SWAP = "com.themerchdept.kokoro.action.SWAP_SCREENS"
+    /** Only apps signed like these three can send each other that. */
+    const val PERM = "com.themerchdept.kokoro.permission.SIBLINGS"
+
+    fun swapKokoro() {
+        val ctx = App.instance
+        if (!installed(KOKORO)) { AppState.error("KOKORO ISN'T INSTALLED"); return }
+        runCatching {
+            ctx.sendOrderedBroadcast(Intent(SWAP).setPackage(KOKORO), PERM, object : BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) {
+                    if (resultCode == 1) AppState.toast("KOKORO'S SCREENS SWAPPED") else AppState.error("KOKORO ISN'T RUNNING · OPEN IT ONCE")
+                }
+            }, null, 0, null, null)
+        }.onFailure { AppState.error("COULDN'T REACH KOKORO") }
+    }
+
+    /** KOKORO's side: listens for KOKOMANAGER's SWAP SCREENS. */
+    fun listen(c: Context) {
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(c, object : BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) { AppState.swapScreens(); resultCode = 1 }
+            }, android.content.IntentFilter(SWAP), PERM, null, androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+        }
+    }
+
     fun showManager() = open(MANAGER, "KOKOMANAGER")
     fun openBoard() = open(BOARD, "KOKOBOARD")
     fun openKokoro() = open(KOKORO, "KOKORO")
