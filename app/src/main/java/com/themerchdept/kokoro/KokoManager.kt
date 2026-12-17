@@ -91,6 +91,9 @@ object KokoManager {
         val button: Boolean = false,
         /** Colour for the value and bar when it needs your attention (null = theme colours). */
         val tint: (() -> Color?)? = null,
+        /** A row of small choices (like TOP / BOTTOM / BOTH); left/right picks. */
+        val options: List<String>? = null,
+        val selected: (() -> Int)? = null,
     )
 
     /** Hot (CPU at 70°C and up) and cool (fan at 60% and up). */
@@ -102,11 +105,13 @@ object KokoManager {
         return list[(i + d).mod(list.size)]
     }
 
-    private val tabs = listOf("APPS", "POWER", "SCREEN", "QUICK")
+    /** The four pages, switched with the small buttons along the bottom (or L1 / R1). */
+    private val tabs = listOf("MONITOR", "APPS", "POWER", "QUICK")
+    private val targets = listOf("TOP", "BOTTOM", "BOTH")
 
     /** Rows first (things you adjust), then the tall quick buttons (on/off and one-press actions). */
     private fun items(t: Int): List<Item> = when (t) {
-        1 -> buildList {
+        2 -> buildList {
             add(Item("PERFORMANCE", { Thor.perfNames[Thor.perf] }, change = { d -> Thor.changePerf((Thor.perf + d).mod(3)) }, press = { Thor.changePerf((Thor.perf + 1) % 3) }))
             add(Item("FAN", { Thor.fanNames.getOrElse(Thor.fanModes.indexOf(Thor.fan)) { "SMART" } },
                 change = { d -> Thor.changeFan(cycle(Thor.fanModes, Thor.fan, d)) }, press = { Thor.changeFan(cycle(Thor.fanModes, Thor.fan, 1)) }))
@@ -125,17 +130,6 @@ object KokoManager {
             add(Item("AUTO\nPROFILES", { "" }, press = { Store.update { it.copy(gameProfiles = !it.gameProfiles) } },
                 needsHelper = false, on = { Store.settings.gameProfiles }, button = true))
         }
-        2 -> listOf(
-            Item("BRIGHTNESS", { "${Thor.brightness * 100 / 255}%" }, change = { d -> Thor.changeBrightness(Thor.brightness + d * 13) }, level = { Thor.brightness / 255f }),
-            Item("VOLUME", { "${Thor.volume} / ${Thor.volumeMax}" }, change = { d -> Thor.changeVolume(Thor.volume + d) }, level = { Thor.volume / Thor.volumeMax.coerceAtLeast(1).toFloat() }, needsHelper = false),
-            if (Bifrost.installed) Item("STICK LIGHTS", {
-                Bifrost.status.takeIf { it.isNotEmpty() && Bifrost.presets.isEmpty() } ?: Bifrost.active.ifEmpty { "BIFROST DECIDES" }.uppercase()
-            }, change = { d -> Bifrost.step(d) }, press = { Bifrost.step(1) }, needsHelper = false)
-            else Item("STICK LIGHTS", { if (Thor.led == 0) "OFF" else "${Thor.led}%" }, change = { d -> Thor.changeLed(Thor.led + d * 10) }, press = { Thor.changeLed(if (Thor.led > 0) 0 else 60) }, level = { Thor.led / 100f }),
-            Item("CONTROLLER", { Thor.padNames.getOrElse(Thor.padModes.indexOf(Thor.pad)) { "XBOX" } },
-                change = { d -> Thor.changePad(cycle(Thor.padModes, Thor.pad, d)) }, press = { Thor.changePad(cycle(Thor.padModes, Thor.pad, 1)) }),
-            Item("BOTTOM\nSCREEN OFF", { "" }, press = { Thor.changeBottomOff(true) }, on = { Thor.bottomOff }, button = true),
-        )
         3 -> listOf(
             // Turn-on only: left/right do nothing here and A can't switch it off (that lives in KOKORO's Settings),
             // so moving through this tab can never hand the AYN button back to AYN by accident.
@@ -150,6 +144,12 @@ object KokoManager {
                 val n = Thor.aynSignals
                 (if (n == 0) "NOT HEARD YET" else "HEARD ${(System.currentTimeMillis() - Thor.aynSignalAt) / 1000}S AGO ($n) · ${Thor.aynLastExtras.uppercase()}") + " · KEY ${Thor.lastKey}"
             }, needsHelper = false),
+            if (Bifrost.installed) Item("STICK LIGHTS", {
+                Bifrost.status.takeIf { it.isNotEmpty() && Bifrost.presets.isEmpty() } ?: Bifrost.active.ifEmpty { "BIFROST DECIDES" }.uppercase()
+            }, change = { d -> Bifrost.step(d) }, press = { Bifrost.step(1) }, needsHelper = false)
+            else Item("STICK LIGHTS", { if (Thor.led == 0) "OFF" else "${Thor.led}%" }, change = { d -> Thor.changeLed(Thor.led + d * 10) }, press = { Thor.changeLed(if (Thor.led > 0) 0 else 60) }, level = { Thor.led / 100f }),
+            Item("CONTROLLER", { Thor.padNames.getOrElse(Thor.padModes.indexOf(Thor.pad)) { "XBOX" } },
+                change = { d -> Thor.changePad(cycle(Thor.padModes, Thor.pad, d)) }, press = { Thor.changePad(cycle(Thor.padModes, Thor.pad, 1)) }),
             Item("WI-FI", { "" }, press = { Thor.toggleWifi() }, on = { Thor.wifi }, button = true),
             Item("BLUETOOTH", { "" }, press = { Thor.toggleBluetooth() }, on = { Thor.bluetooth }, button = true),
             Item("AIRPLANE", { "" }, press = { Thor.toggleAirplane() }, on = { Thor.airplane }, button = true),
@@ -157,8 +157,9 @@ object KokoManager {
             Item("SHOT\nTOP", { "" }, press = { Thor.screenshot(0) }, button = true),
             Item("SHOT\nBOTTOM", { "" }, press = { Thor.screenshot(1) }, button = true),
             Item("SHOT\nBOTH", { "" }, press = { Thor.screenshot(2) }, button = true),
+            Item("BOTTOM\nSCREEN OFF", { "" }, press = { Thor.changeBottomOff(true) }, on = { Thor.bottomOff }, button = true),
         )
-        else -> listOf(
+        1 -> listOf(
             Item("CLUSTERTUNE", { ClusterTune.status.ifEmpty { (ClusterTune.current ?: "◀ ▶ PROFILE").uppercase() } },
                 change = { d -> ClusterTune.step(d) }, press = { ClusterTune.step(1) }, needsHelper = false),
             Item("PROTON\nVPN", { if (ProtonVpn.connected) "CONNECTED" else "NOT CONNECTED" }, press = { ProtonVpn.press() }, needsHelper = false, on = { ProtonVpn.connected }, button = true),
@@ -168,6 +169,27 @@ object KokoManager {
             Item("SYSTEM\nSETTINGS", { "" }, press = { hide(); Shortcuts.systemSettings() }, needsHelper = false, button = true),
             Item("KOKORO", { "" }, press = { hide(); Siblings.openKokoro() }, needsHelper = false, button = true),
         )
+        // page 1: the monitor cards sit above these; each slider has its own TOP / BOTTOM / BOTH
+        else -> listOf(
+            Item("BRIGHTNESS FOR", { "" }, options = targets, selected = { Store.settings.briTarget },
+                change = { d -> Store.update { it.copy(briTarget = (it.briTarget + d).coerceIn(0, 2)) } }),
+            Item("BRIGHTNESS", { "${briNow() * 100 / 255}%" },
+                change = { d -> Thor.changeBrightnessOn(Store.settings.briTarget, briNow() + d * 13) }, level = { briNow() / 255f }),
+            Item("VOLUME FOR", { "" }, options = targets, selected = { Store.settings.volTarget }, needsHelper = false,
+                change = { d -> Store.update { it.copy(volTarget = (it.volTarget + d).coerceIn(0, 2)) } }),
+            Item("VOLUME", { volLabel() }, needsHelper = Store.settings.volTarget != 0,
+                change = { d -> volStep(d) }, level = { volLevel() }),
+        )
+    }
+
+    /** The brightness the slider shows: the bottom screen's when only the bottom is picked, otherwise the top's. */
+    private fun briNow() = if (Store.settings.briTarget == 1) Thor.subBrightness else Thor.brightness
+
+    private fun volLabel() = if (Store.settings.volTarget == 1) "${Thor.subVolume} / 15" else "${Thor.volume} / ${Thor.volumeMax}"
+    private fun volLevel() = if (Store.settings.volTarget == 1) Thor.subVolume / 15f else Thor.volume / Thor.volumeMax.coerceAtLeast(1).toFloat()
+    private fun volStep(d: Int) {
+        val t = Store.settings.volTarget
+        if (t == 1) Thor.changeVolumeOn(1, Thor.subVolume + d) else Thor.changeVolumeOn(t, Thor.volume + d)
     }
 
     private const val COLS = 4
@@ -352,7 +374,7 @@ object KokoManager {
         }
         when (a) {
             Act.UP -> when {
-                idx == 0 || (idx >= rows && idx - COLS < rows && rows == 0) -> { statSel = 0; Sfx.play(Sfx.S.NAV) }
+                tab == 0 && (idx == 0 || (idx >= rows && idx - COLS < rows && rows == 0)) -> { statSel = 0; Sfx.play(Sfx.S.NAV) }
                 idx < rows -> go(idx - 1)
                 idx - COLS >= rows -> go(idx - COLS)
                 else -> go(rows - 1)
@@ -380,9 +402,10 @@ object KokoManager {
         Haptics.tick()
     }
 
-    private fun flip(d: Int) {
-        tab = (tab + d).mod(tabs.size)
-        idx = 0
+    private fun flip(d: Int) = goPage((tab + d).mod(tabs.size))
+
+    private fun goPage(i: Int) {
+        tab = i; idx = 0; statSel = -1; detail = -1
         Sfx.play(Sfx.S.TOGGLE)
     }
 
@@ -410,8 +433,8 @@ object KokoManager {
                     }
                 }
                 Spacer(Modifier.height(10.u))
-                // stats
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.u)) {
+                // stats (page 1 only)
+                if (tab == 0 || detail >= 0) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.u)) {
                     Stat(0, "${Thor.battery}%", if (Thor.charging) "CHARGING" else "%.0f°C".format(Thor.batTemp), Thor.battery / 100f, Modifier.weight(1f))
                     Stat(1, if (Thor.cpuTemp > 0) "%.0f°".format(Thor.cpuTemp) else "--", "TEMP", (Thor.cpuTemp / 100f).coerceIn(0f, 1f), Modifier.weight(1f),
                         alert = if (Thor.cpuTemp >= 70f) HOT else null)
@@ -419,18 +442,9 @@ object KokoManager {
                     Stat(3, "%.1fW".format(Thor.watts), if (Thor.charging) "IN" else "DRAW", (Thor.watts / 20f).coerceIn(0f, 1f), Modifier.weight(1f))
                     Stat(4, "%.1fG".format(Thor.ramUsed), "OF %.0fG".format(Thor.ramTotal), if (Thor.ramTotal > 0) Thor.ramUsed / Thor.ramTotal else 0f, Modifier.weight(1f))
                 }
-                Spacer(Modifier.height(12.u))
+                if (tab == 0 || detail >= 0) Spacer(Modifier.height(12.u))
                 if (detail >= 0) Detail(detail, Modifier.weight(1f).fillMaxWidth())
                 else Column(Modifier.weight(1f)) {
-                    // tabs
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.u)) {
-                        KeyBadge("L", 14f)
-                        tabs.forEachIndexed { i, t ->
-                            Chip(t, if (i == tab) pal.acc else pal.surf, 11f, head = true, modifier = Modifier.tap("kmtab$i") { tab = i; idx = 0; Sfx.play(Sfx.S.TOGGLE) })
-                        }
-                        KeyBadge("R", 14f)
-                    }
-                    Spacer(Modifier.height(10.u))
                     if (!Thor.helper) {
                         Panel(Modifier.fillMaxWidth(), fill = pal.soft, cut = 8f, stroke = 1.6f, shadow = 3f) {
                             Tx("THE THOR'S BUILT-IN HELPER ISN'T ANSWERING · HARDWARE CONTROLS ARE OFF", 9f, pal.on(pal.soft), maxLines = 2, spacing = 0.8f, modifier = Modifier.padding(8.u))
@@ -461,6 +475,20 @@ object KokoManager {
                         }
                     }
                 }
+                // the four page buttons
+                Spacer(Modifier.height(8.u))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.u)) {
+                    KeyBadge("L", 13f)
+                    tabs.forEachIndexed { i, t ->
+                        val on = i == tab && detail < 0
+                        Panel(Modifier.weight(1f).height(26.u).tap("kmtab$i") { goPage(i) }, fill = if (on) pal.acc else pal.surf,
+                            cut = 6f, stroke = if (on) 2.2f else 1.5f, shadow = if (on) 3f else 2f, contentAlignment = Alignment.Center) {
+                            Tx(t, 9f, pal.on(if (on) pal.acc else pal.surf), head = true, spacing = 1f)
+                        }
+                    }
+                    KeyBadge("R", 13f)
+                }
+                Spacer(Modifier.height(6.u))
                 // footer
                 val msg = AppState.toastText
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -468,7 +496,7 @@ object KokoManager {
                     else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.u)) {
                         if (detail >= 0) { Hint("◀▶", "NEXT CARD"); Hint("B", "BACK") }
                         else if (statSel >= 0) { Hint("A", "OPEN"); Hint("◀▶", "MOVE"); Hint("B", "BACK") }
-                        else { Hint("A", "PRESS"); Hint("◀▶", "CHANGE"); Hint("▲", "MONITORS"); Hint("B", "CLOSE") }
+                        else { Hint("A", "PRESS"); Hint("◀▶", "CHANGE"); if (tab == 0) Hint("▲", "MONITORS"); Hint("B", "CLOSE") }
                     }
                     Chip("CLOSE", pal.ink, 10f, modifier = Modifier.tap("kmclose") { hide() })
                 }
@@ -613,6 +641,24 @@ object KokoManager {
         val fill = if (sel) pal.acc else pal.surf
         val fg = pal.on(fill)
         val value = it.value()
+        // a row of small choices: TOP / BOTTOM / BOTH
+        if (it.options != null) {
+            val chosen = it.selected?.invoke() ?: 0
+            Panel(Modifier.fillMaxWidth().height(38.u).tap("km:" + it.label) { onTap() }, fill = fill, cut = 8f, stroke = if (sel) 2.4f else 1.6f, shadow = if (sel) 4f else 2f) {
+                Row(Modifier.fillMaxSize().padding(horizontal = 12.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.u)) {
+                    Tx(it.label, 12f, fg, head = true, modifier = Modifier.weight(1f))
+                    it.options.forEachIndexed { k, o ->
+                        val pick = k == chosen
+                        val chipFill = if (pick) (if (sel) pal.surf else pal.acc) else (if (sel) pal.acc else pal.soft)
+                        Panel(Modifier.height(24.u).tap("km:${it.label}:$k") { it.change?.invoke(k - chosen) }, fill = chipFill, cut = 5f,
+                            stroke = if (pick) 2f else 1.2f, shadow = if (pick) 2f else 0f, contentAlignment = Alignment.Center) {
+                            Tx(o, 9f, pal.on(chipFill), head = true, spacing = 0.8f, modifier = Modifier.padding(horizontal = 10.u))
+                        }
+                    }
+                }
+            }
+            return
+        }
         // long read-outs (like AYN SIGNAL) get their own line under the name instead of being cut off
         if (value.length > 30) {
             Panel(Modifier.fillMaxWidth().tap("km:" + it.label) { onTap() }, fill = fill, cut = 8f, stroke = if (sel) 2.4f else 1.6f, shadow = if (sel) 4f else 2f) {
