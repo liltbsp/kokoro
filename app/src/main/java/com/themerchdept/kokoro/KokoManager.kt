@@ -102,8 +102,8 @@ object KokoManager {
         /** A row of small choices (like TOP / BOTTOM / BOTH); left/right picks. */
         val options: List<String>? = null,
         val selected: (() -> Int)? = null,
-        /** Set straight from a finger on the slider (0..1). */
-        val set: ((Float) -> Unit)? = null,
+        /** Set straight from a finger on the slider: level 0..1, and whether the finger has let go. */
+        val set: ((Float, Boolean) -> Unit)? = null,
     )
 
     /** Hot (CPU at 70°C and up) and cool (fan at 60% and up). */
@@ -118,8 +118,6 @@ object KokoManager {
     /** The pages, switched with the small buttons along the bottom, L1 / R1, or a swipe. */
     private val tabs = listOf("SCREENS", "MONITOR", "APPS", "POWER", "QUICK")
 
-    /** Brightness steps of about 5%; [f] is 0..1 from a finger on the slider. */
-    private fun bri(f: Float) = ((f * 20).roundToInt() * 255 / 20).coerceIn(1, 255)
 
     /** Rows first (things you adjust), then the tall quick buttons (on/off and one-press actions). */
     private fun items(t: Int): List<Item> = when (t) {
@@ -129,21 +127,21 @@ object KokoManager {
             Item("TOP\nONLY", { "" }, press = { Thor.changeBottomOff(true) }, on = { Thor.bottomOff }, button = true),
             Item("SWAP\nSCREENS", { "" }, press = { Siblings.swapKokoro() }, needsHelper = false, button = true),
             Item("DUAL\nSCREEN", { "${Thor.brightness * 100 / 255}%" }, level = { Thor.brightness / 255f },
-                change = { d -> Thor.changeBrightnessOn(2, Thor.brightness + d * 13) }, set = { f -> Thor.changeBrightnessOn(2, bri(f)) }),
+                change = { d -> Thor.screenBright(2, (Thor.brightness + d * 13) / 255f, true) }, set = { f, fin -> Thor.screenBright(2, f, fin) }),
             Item("TOP\nSCREEN", { "${Thor.brightness * 100 / 255}%" }, level = { Thor.brightness / 255f },
-                change = { d -> Thor.changeBrightnessOn(0, Thor.brightness + d * 13) }, set = { f -> Thor.changeBrightnessOn(0, bri(f)) }),
+                change = { d -> Thor.screenBright(0, (Thor.brightness + d * 13) / 255f, true) }, set = { f, fin -> Thor.screenBright(0, f, fin) }),
             Item("BOTTOM\nSCREEN", { "${Thor.subBrightness * 100 / 255}%" }, level = { Thor.subBrightness / 255f },
-                change = { d -> Thor.changeBrightnessOn(1, Thor.subBrightness + d * 13) }, set = { f -> Thor.changeBrightnessOn(1, bri(f)) }),
+                change = { d -> Thor.screenBright(1, (Thor.subBrightness + d * 13) / 255f, true) }, set = { f, fin -> Thor.screenBright(1, f, fin) }),
             if (Bifrost.installed) Item("STICK\nLED", { Bifrost.active.ifEmpty { "BIFROST" }.uppercase() },
                 change = { d -> Bifrost.step(d) }, press = { Bifrost.step(1) }, needsHelper = false)
             else Item("STICK\nLED", { if (Thor.led == 0) "OFF" else "${Thor.led}%" }, level = { Thor.led / 100f },
-                change = { d -> Thor.changeLed(Thor.led + d * 10) }, set = { f -> Thor.changeLed((f * 10).roundToInt() * 10) }),
+                change = { d -> Thor.changeLed(Thor.led + d * 10) }, set = { f, fin -> if (fin) Thor.changeLed((f * 20).roundToInt() * 5) }),
             Item("DUAL\nSCREEN", { "${Thor.volume}" }, level = { Thor.volume / Thor.volumeMax.coerceAtLeast(1).toFloat() },
-                change = { d -> Thor.changeVolumeOn(2, Thor.volume + d) }, set = { f -> Thor.changeVolumeOn(2, (f * Thor.volumeMax).roundToInt()) }),
+                change = { d -> Thor.screenVolume(2, (Thor.volume + d) / Thor.volumeMax.coerceAtLeast(1).toFloat(), true) }, set = { f, fin -> Thor.screenVolume(2, f, fin) }),
             Item("TOP\nSCREEN", { "${Thor.volume}" }, level = { Thor.volume / Thor.volumeMax.coerceAtLeast(1).toFloat() }, needsHelper = false,
-                change = { d -> Thor.changeVolumeOn(0, Thor.volume + d) }, set = { f -> Thor.changeVolumeOn(0, (f * Thor.volumeMax).roundToInt()) }),
+                change = { d -> Thor.screenVolume(0, (Thor.volume + d) / Thor.volumeMax.coerceAtLeast(1).toFloat(), true) }, set = { f, fin -> Thor.screenVolume(0, f, fin) }),
             Item("BOTTOM\nSCREEN", { "${Thor.subVolume}" }, level = { Thor.subVolume / 15f },
-                change = { d -> Thor.changeVolumeOn(1, Thor.subVolume + d) }, set = { f -> Thor.changeVolumeOn(1, (f * 15).roundToInt()) }),
+                change = { d -> Thor.screenVolume(1, (Thor.subVolume + d) / 15f, true) }, set = { f, fin -> Thor.screenVolume(1, f, fin) }),
         )
         // MONITOR: just the cards (laid out by Monitors())
         1 -> emptyList()
@@ -613,40 +611,51 @@ object KokoManager {
         }
     }
 
-    /** One slider: name on the left, a thick bar you can tap or drag (or move with left / right). */
+    /** One slider: name on the left, a thick bar you can tap or drag (or move with left / right). It follows the finger exactly. */
     @Composable
     private fun SliderRow(item: Item, i: Int, sel: Boolean) {
         val pal = LocalPal.current
         val off = item.needsHelper && !Thor.helper
         val cur by rememberUpdatedState(item)
-        var last by remember { mutableIntStateOf(-1) }
-        fun touch(f: Float, drag: Boolean) {
+        // where the finger is while dragging (drawn straight away, whatever the Thor is still catching up on)
+        var live by remember { mutableStateOf<Float?>(null) }
+        var sent by remember { mutableIntStateOf(-1) }
+        fun allowed(): Boolean {
             idx = i
-            val it = cur
-            if (it.needsHelper && !Thor.helper) { if (!drag) AppState.error("NEEDS THE THOR'S BUILT-IN HELPER"); return }
-            val s = it.set
-            if (s == null) { if (!drag) use(it, 0); return }
-            val q = (f.coerceIn(0f, 1f) * 20).roundToInt()
-            if (drag && q == last) return
-            last = q
-            s(q / 20f)
-            if (!drag) { Sfx.play(Sfx.S.TOGGLE); Haptics.tick() }
+            if (cur.needsHelper && !Thor.helper) { AppState.error("NEEDS THE THOR'S BUILT-IN HELPER"); return false }
+            return true
         }
-        val lvl = item.level?.invoke()?.coerceIn(0f, 1f)
+        fun drag(f: Float) {
+            val x = f.coerceIn(0f, 1f)
+            live = x
+            val q = (x * 200).roundToInt()
+            if (q != sent) { sent = q; cur.set?.invoke(x, false) }
+        }
+        fun release(f: Float) {
+            val x = f.coerceIn(0f, 1f)
+            val s = cur.set
+            if (s == null) use(cur, 0) else { s(x, true); Sfx.play(Sfx.S.TOGGLE); Haptics.tick() }
+            live = null; sent = -1
+        }
+        val lvl = live ?: item.level?.invoke()?.coerceIn(0f, 1f)
         Row(Modifier.fillMaxWidth().graphicsLayer { alpha = if (off) 0.45f else 1f }, verticalAlignment = Alignment.CenterVertically) {
             Tx(item.label, 9f, if (sel) pal.acc else pal.ink, head = true, maxLines = 2,
                 align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(54.u))
             Spacer(Modifier.width(6.u))
             Box(Modifier.weight(1f).height(26.u).clip(Pill).background(pal.soft)
                 .then(if (sel) Modifier.border(2.2f.u, pal.ink, Pill) else Modifier)
-                .pointerInput(i) { detectTapGestures { o -> last = -1; touch(o.x / size.width, false) } }
+                .pointerInput(i) { detectTapGestures { o -> if (allowed()) release(o.x / size.width) } }
                 .pointerInput(i) {
-                    detectHorizontalDragGestures(onDragStart = { last = -1 }, onDragEnd = { Sfx.play(Sfx.S.TOGGLE) }) { ch, _ ->
-                        ch.consume(); touch(ch.position.x / size.width, true)
-                    }
+                    var ok = false
+                    detectHorizontalDragGestures(
+                        onDragStart = { o -> ok = allowed(); if (ok) drag(o.x / size.width) },
+                        onDragEnd = { if (ok) live?.let { release(it) } },
+                        onDragCancel = { if (ok) live?.let { release(it) } },
+                    ) { ch, _ -> ch.consume(); if (ok) drag(ch.position.x / size.width) }
                 }) {
                 if (lvl != null) Box(Modifier.fillMaxWidth(lvl).fillMaxHeight().background(item.tint?.invoke() ?: pal.acc))
-                Tx(item.value(), 9f, if (lvl != null && lvl > 0.25f) pal.on(pal.acc) else pal.ink, head = true,
+                val shown = live?.let { if (cur.set != null) "${(it * 100).roundToInt()}%" else null } ?: item.value()
+                Tx(shown, 9f, if (lvl != null && lvl > 0.25f) pal.on(pal.acc) else pal.ink, head = true,
                     modifier = Modifier.align(Alignment.CenterStart).padding(start = 10.u))
             }
         }
